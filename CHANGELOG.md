@@ -2,7 +2,7 @@
 
 All notable changes to Spezi. The version is defined once in `Directory.Build.props`.
 
-## Unreleased
+## 1.4.3
 
 - **Smoother clips under GPU load (for example while streaming with OBS):** frames are timestamped on an exact 60 fps grid instead of the moment their conversion finished, so GPU or encoder delays no longer cause uneven frame spacing. When capture falls a whole frame behind, the missed frames are skipped cleanly instead of shifting the timing.
 - **Clip diagnostics:** every saved clip writes one line to `spezi.log`, e.g. `Clip stats: 3600 frames, 12 dup, 0 dropped (0 late, 0 encoder), max gap 17 ms`. Stopping the pipeline logs the encoder's dropped frames. Nothing is counted on healthy frames, so this costs no extra work.
