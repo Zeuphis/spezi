@@ -243,6 +243,14 @@
               <ComboBoxItem Content="30 days" Tag="30"/><ComboBoxItem Content="60 days" Tag="60"/><ComboBoxItem Content="90 days" Tag="90"/><ComboBoxItem Content="180 days" Tag="180"/>
             </ComboBox>
           </Grid>
+          <Border Height="1" Background="{StaticResource Line}" Margin="0,9"/>
+          <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <CheckBox x:Name="LimitBox" Style="{StaticResource SettingSwitch}" Checked="LimitChanged" Unchecked="LimitChanged" AutomationProperties.Name="Limit clip storage"><StackPanel><TextBlock Text="Limit clip storage" FontSize="12"/><TextBlock Text="When the clip folder grows past this size, the oldest clips go to the Recycle Bin. Favorites are always kept." Foreground="{StaticResource Muted}" FontSize="10.5" TextWrapping="Wrap" Margin="0,3,0,0"/></StackPanel></CheckBox>
+            <ComboBox x:Name="LimitSizeBox" Grid.Column="1" Width="96" Margin="12,0,0,0" VerticalAlignment="Center" SelectionChanged="LimitChanged" AutomationProperties.Name="Clip storage limit">
+              <ComboBoxItem Content="10 GB" Tag="10"/><ComboBoxItem Content="25 GB" Tag="25"/><ComboBoxItem Content="50 GB" Tag="50"/><ComboBoxItem Content="100 GB" Tag="100"/><ComboBoxItem Content="200 GB" Tag="200"/><ComboBoxItem Content="500 GB" Tag="500"/>
+            </ComboBox>
+          </Grid>
         </StackPanel>
       </Border>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,6,0,0">

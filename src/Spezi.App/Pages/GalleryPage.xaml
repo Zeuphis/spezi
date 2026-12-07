@@ -230,6 +230,7 @@
 
           <!-- Pager -->
           <StackPanel x:Name="Pager" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,4" Visibility="Collapsed"/>
+          <TextBlock x:Name="StorageText" HorizontalAlignment="Center" FontSize="10.5" Foreground="{StaticResource Muted}" Margin="0,6,0,2" Visibility="Collapsed"/>
         </StackPanel>
       </ScrollViewer>
     </Grid>

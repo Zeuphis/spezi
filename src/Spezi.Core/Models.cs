@@ -74,6 +74,9 @@ public sealed class AppSettings
     public bool CheckForUpdatesOnStartup { get; set; } = true;
     public bool AutoDeleteOldClips { get; set; }
     public int DeleteClipsOlderThanDays { get; set; } = 90;
+    // Optional size limit for the clip folder; the oldest non-favorite clips go to the Recycle Bin.
+    public bool LimitClipStorage { get; set; }
+    public int ClipStorageLimitGb { get; set; } = 100;
     public double ToastDurationSeconds { get; set; } = 3.5;
     public const string DefaultAccentColor = "#5CDBA6";
     public string AccentColor { get; set; } = DefaultAccentColor;
@@ -94,6 +97,7 @@ public sealed class AppSettings
             .Distinct(StringComparer.OrdinalIgnoreCase).Take(32).ToList();
         ToastDurationSeconds = ValidToastDuration(ToastDurationSeconds);
         DeleteClipsOlderThanDays = ValidCleanupDays(DeleteClipsOlderThanDays);
+        ClipStorageLimitGb = ValidStorageLimitGb(ClipStorageLimitGb);
         AccentColor = ValidAccentColor(AccentColor);
         Width = MakeEven(Math.Clamp(Width, 640, 3840));
         Height = MakeEven(Math.Clamp(Height, 360, 2160));
@@ -118,6 +122,9 @@ public sealed class AppSettings
 
     public static readonly int[] CleanupDayChoices = [30, 60, 90, 180];
     public static int ValidCleanupDays(int days) => CleanupDayChoices.Contains(days) ? days : 90;
+
+    public static readonly int[] StorageLimitChoicesGb = [10, 25, 50, 100, 200, 500];
+    public static int ValidStorageLimitGb(int gb) => StorageLimitChoicesGb.Contains(gb) ? gb : 100;
 
     public static double ValidToastDuration(double value) => double.IsFinite(value) ? Math.Clamp(value, 1, 15) : 3.5;
 

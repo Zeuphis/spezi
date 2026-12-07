@@ -208,6 +208,9 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
         CleanupBox.IsChecked = settings.AutoDeleteOldClips;
         CleanupDaysBox.SelectedIndex = Array.IndexOf(AppSettings.CleanupDayChoices, AppSettings.ValidCleanupDays(settings.DeleteClipsOlderThanDays));
         CleanupDaysBox.IsEnabled = settings.AutoDeleteOldClips;
+        LimitBox.IsChecked = settings.LimitClipStorage;
+        LimitSizeBox.SelectedIndex = Array.IndexOf(AppSettings.StorageLimitChoicesGb, AppSettings.ValidStorageLimitGb(settings.ClipStorageLimitGb));
+        LimitSizeBox.IsEnabled = settings.LimitClipStorage;
         _notifications.Load();
         PaintAccentChoice();
         BuildAudio();
@@ -722,6 +725,19 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
             _controller.Settings.DeleteClipsOlderThanDays = days;
         _controller.Save();
         if (enabled) ClipCleanup.RunIfDue(_controller.Settings, force: true);
+    }
+
+    void LimitChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading || LimitSizeBox == null || LimitBox == null)
+            return;
+        var enabled = LimitBox.IsChecked == true;
+        LimitSizeBox.IsEnabled = enabled;
+        _controller.Settings.LimitClipStorage = enabled;
+        if (LimitSizeBox.SelectedItem is System.Windows.Controls.ComboBoxItem { Tag: string tag } && int.TryParse(tag, out var gb))
+            _controller.Settings.ClipStorageLimitGb = gb;
+        _controller.Save();
+        if (enabled) ClipCleanup.EnforceSizeLimit(_controller.Settings);
     }
 
     void ChooseAccent(object sender, RoutedEventArgs e)

@@ -8,6 +8,7 @@ All notable changes to Spezi. The version is defined once in `Directory.Build.pr
 - **Clip size on tiles:** gallery tiles show the file size next to the duration (for example `00:42 · 84.6 MB`). Both come from the folder scan and the existing on-disk preview cache, so nothing extra is read on the UI thread.
 - **Select several clips:** Ctrl+click or Shift+click tiles (or Ctrl+A) to select clips in the gallery. A bar at the bottom offers Favorite, Open folder and Delete; Delete asks first and moves the clips to the Recycle Bin. Esc clears the selection.
 - **Rename and notes:** F2 (or Rename in the clip menu) renames the focused clip; favorites, notes and the cached preview move with it, and a failed rename shows a short message instead of an error. Each clip can have a short note: click "Add a note" under the latest clip or use Edit note in the clip menu. Notes show in the tile tooltip, are found by the search and are stored in `%LocalAppData%\Spezi\clip-notes.json`.
+- **Storage:** the gallery footer shows how much space your clips use (for example `42.3 GB used · 318 clips`). New optional size limit (off by default) in Settings › Background › "Limit clip storage" (10–500 GB): after each saved clip and at startup, the oldest clips go to the Recycle Bin until the folder fits again. Favorites are always kept, and every move is logged.
 
 ## 1.4.3
 

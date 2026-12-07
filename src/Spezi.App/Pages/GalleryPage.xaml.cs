@@ -118,14 +118,21 @@ public partial class GalleryPage : System.Windows.Controls.UserControl
         async Task PopulateAsync()
         {
         List<ClipRow> result;
+        long usedBytes = 0;
+        int totalClips = 0;
         try
         {
         result = await Task.Run(() =>
         {
             if (!Directory.Exists(directory))
                 return new List<ClipRow>();
-            var files = ClipLibrary.VideoFiles(directory)
+            var all = ClipLibrary.VideoFiles(directory)
                 .Select(path => { cancellation.ThrowIfCancellationRequested(); return new FileInfo(path); })
+                .ToList();
+            // Storage footer: the whole library, independent of search and paging.
+            usedBytes = all.Sum(file => file.Length);
+            totalClips = all.Count;
+            var files = all
                 .Where(file => query.Length == 0 || Path.GetRelativePath(directory, file.FullName).Contains(query, StringComparison.OrdinalIgnoreCase)
                     || ClipNotes.Get(directory, file.FullName).Contains(query, StringComparison.OrdinalIgnoreCase))
                 .OrderBy(file => file.LastWriteTimeUtc);
@@ -151,6 +158,7 @@ public partial class GalleryPage : System.Windows.Controls.UserControl
                 if (_gameFilter != null && _gameFilter != FavoritesFilter && !_all.Any(row => row.Game.Equals(_gameFilter, StringComparison.OrdinalIgnoreCase))) _gameFilter = null;
                 BuildChips();
                 ApplyFilter();
+                ShowStorage(usedBytes, totalClips);
                 var games = _all.Select(row => row.Game).Distinct(StringComparer.OrdinalIgnoreCase).Count();
                 LibraryText.Text = _all.Count == 400 ? "Showing 400 clips" : query.Length > 0
                     ? $"{_all.Count} {(_all.Count == 1 ? "match" : "matches")}" : _all.Count == 0
@@ -158,6 +166,21 @@ public partial class GalleryPage : System.Windows.Controls.UserControl
             }
         }
     }
+
+    void ShowStorage(long usedBytes, int clips)
+    {
+        StorageText.Visibility = clips == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (clips == 0) return;
+        var used = FormatBytes(usedBytes);
+        var settings = _controller.Settings;
+        StorageText.Text = settings.LimitClipStorage
+            ? $"{used} of {AppSettings.ValidStorageLimitGb(settings.ClipStorageLimitGb)} GB used \u00B7 {clips} {(clips == 1 ? "clip" : "clips")}"
+            : $"{used} used \u00B7 {clips} {(clips == 1 ? "clip" : "clips")}";
+    }
+
+    static string FormatBytes(long bytes) => bytes >= 1L << 30
+        ? $"{bytes / (double)(1L << 30):0.0} GB"
+        : $"{bytes / (double)(1L << 20):0} MB";
 
     void BuildChips()
     {

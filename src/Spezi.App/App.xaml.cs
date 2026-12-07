@@ -195,6 +195,7 @@ public partial class App : System.Windows.Application
         _controller.Recover();
         _controller.StartAutoReplay();
         ClipCleanup.RunIfDue(_controller.Settings, force: true);
+        ClipCleanup.EnforceSizeLimit(_controller.Settings);
         _window.CheckForUpdatesOnStartup();
     }
 
