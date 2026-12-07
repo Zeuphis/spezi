@@ -4,8 +4,9 @@ All notable changes to Spezi. The version is defined once in `Directory.Build.pr
 
 ## Unreleased
 
+- **Session logs:** each start writes a new file to `%LocalAppData%\Spezi\logs\session-yyyyMMdd-HHmmss.log` instead of one growing `spezi.log`. The first lines record the Spezi version, Windows version and start time. A session still rotates at 4 MB as a safety net. The newest 20 session files are kept, and anything older than 30 days is removed. Existing `spezi.log` / `spezi.old.log` are deleted once on startup. Settings has an Open log link; the error dialog points to the logs folder.
 - **Silent clips fixed:** with "Selected apps only" and "Current game", a game that refuses the process start-time query (protected or elevated) was skipped without any message, so the clip got an empty audio track. Spezi now attaches by process ID anyway. A known game that is already running is also picked up when it is not in front yet.
-- **Audio diagnostics:** `spezi.log` now lists the active audio sources at every pipeline start (`Audio sources: …`), logs which game the app audio follows (or why the front window was not taken as a game), and writes a warning when a saved clip has no audible audio. The clip toast then says "No audio was captured. Check Settings › Audio."
+- **Audio diagnostics:** the session log now lists the active audio sources at every pipeline start (`Audio sources: …`), logs which game the app audio follows (or why the front window was not taken as a game), and writes a warning when a saved clip has no audible audio. The clip toast then says "No audio was captured. Check Settings › Audio."
 
 ## 1.4.3
 
