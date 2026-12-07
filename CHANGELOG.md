@@ -4,14 +4,16 @@ All notable changes to Spezi. The version is defined once in `Directory.Build.pr
 
 ## Unreleased
 
+## 1.5.0 (2026-12-07)
+
 - **Quiet during fullscreen (on by default):** while a fullscreen game or app is in front, Spezi shows no notifications. The message goes to the session log and the tray tooltip instead. Settings › Appearance › "Quiet during fullscreen" turns it off.
 - **Clip size on tiles:** gallery tiles show the file size next to the duration (for example `00:42 · 84.6 MB`). Both come from the folder scan and the existing on-disk preview cache, so nothing extra is read on the UI thread.
 - **Select several clips:** Ctrl+click or Shift+click tiles (or Ctrl+A) to select clips in the gallery. A bar at the bottom offers Favorite, Open folder and Delete; Delete asks first and moves the clips to the Recycle Bin. Esc clears the selection.
 - **Rename and notes:** F2 (or Rename in the clip menu) renames the focused clip; favorites, notes and the cached preview move with it, and a failed rename shows a short message instead of an error. Each clip can have a short note: click "Add a note" under the latest clip or use Edit note in the clip menu. Notes show in the tile tooltip, are found by the search and are stored in `%LocalAppData%\Spezi\clip-notes.json`.
 - **Storage:** the gallery footer shows how much space your clips use (for example `42.3 GB used · 318 clips`). New optional size limit (off by default) in Settings › Background › "Limit clip storage" (10–500 GB): after each saved clip and at startup, the oldest clips go to the Recycle Bin until the folder fits again. Favorites are always kept, and every move is logged.
 - **Push to talk for the microphone (off by default):** Settings › Audio › "Push to talk" records the microphone only while you hold the chosen key or mouse side button (default: Mouse 4). The key is read once per 20 ms audio block, with a short fade and a 200 ms release tail so words are not cut off. Changes apply live while replay runs.
-Gallery: right-click a clip to export it as a GIF (last 10 seconds, 15 fps, 480 px wide, looping) or as a Discord MP4 under 10 MB. The bitrate follows from the clip length; very long clips keep their end. Exports run quietly in the background with a progress line and are saved next to the clip. No ffmpeg; uses the built-in Media Foundation encoder.
-Installer and updater notes no longer name a stale version (1.1.1); the version always comes from Directory.Build.props.
+- **Export GIF and Discord MP4:** right-click a clip to export it as a GIF (last 10 seconds, 15 fps, 480 px wide, looping) or as a Discord MP4 under 10 MB. The bitrate follows from the clip length; very long clips keep their end. Exports run quietly in the background with a progress line and are saved next to the clip. No ffmpeg; uses the built-in Media Foundation encoder.
+- **Installer notes:** installer and updater notes no longer name a stale version (1.1.1); the version always comes from Directory.Build.props.
 
 ## 1.4.3
 
