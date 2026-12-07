@@ -25,12 +25,27 @@ internal sealed class AudioEngine : IDisposable
     long _mixedFrames;
     MediaClock? _clock;
     bool _silenceOnly;
+    long _lastAudible = long.MinValue;
+    string _modeText = "";
+    string[] _selectedApps = [];
 
     public event Action<byte[], long>? PcmReady;
     public event Action<string>? DeviceLost;
     public event Action<string>? DefaultDeviceChanged;
     public event Action<string>? ApplicationUnavailable;
     public IReadOnlyList<AudioLevel> Levels { get; private set; } = [];
+
+    // Media-clock time of the newest mixed block that was not digital silence; MinValue = none yet.
+    public long LastAudibleAt => Volatile.Read(ref _lastAudible);
+    // True when settings ask for any audio (system/app audio or microphone).
+    public bool ExpectsAudio { get; private set; }
+
+    // One-line summary of the configured audio mode and the sources currently attached (for the log).
+    public string DescribeSources()
+    {
+        var active = Volatile.Read(ref _activeSlots).Select(s => (s.Microphone ? "mic " : s.Id.StartsWith("app:", StringComparison.Ordinal) ? "app " : "output ") + s.Name).ToArray();
+        return $"{_modeText}; active: {(active.Length == 0 ? "none" : string.Join(", ", active))}";
+    }
 
     public AudioEngine()
     {
@@ -83,6 +98,12 @@ internal sealed class AudioEngine : IDisposable
             throw new NotSupportedException("App audio requires Windows 11 or Windows build 20348 or later. Use all system audio on this PC.");
         _clock = clock;
         _applicationMode = settings.AudioMode == AudioCaptureMode.Applications;
+        Volatile.Write(ref _lastAudible, long.MinValue);
+        ExpectsAudio = settings.CaptureSystemAudio != false || settings.RecordMicrophone;
+        _selectedApps = settings.AudioApplicationIds.ToArray();
+        _modeText = (settings.CaptureSystemAudio == false ? "system audio off"
+            : _applicationMode ? "selected apps [" + string.Join(", ", _selectedApps) + "]" : "all output devices")
+            + ", microphone " + (settings.RecordMicrophone ? "on" : "off");
         _silenceOnly = Environment.GetEnvironmentVariable("SPEZI_SILENCE") == "1";
         if (_silenceOnly)
         {
@@ -114,6 +135,9 @@ internal sealed class AudioEngine : IDisposable
         }
 
         foreach (var slot in _slots) slot.Mono = settings.MicrophoneMono;
+        if (settings.RecordMicrophone && !_slots.Any(s => s.Microphone))
+            AppLog.Info("Audio: microphone is on but no microphone could be opened.");
+        AppLog.Info("Audio sources: " + DescribeSources());
         _running = true;
         _mixedFrames = 0;
         _mixThread = new Thread(MixLoop) { IsBackground = true, Name = "Spezi Audio" };
@@ -213,6 +237,8 @@ internal sealed class AudioEngine : IDisposable
         string? gameName = null;
         var retryAt = new Dictionary<string, long>();
         var notified = new HashSet<string>();
+        var lastLoggedGame = -1;
+        var rejected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         while (!cancellation.IsCancellationRequested)
         {
             try
@@ -220,7 +246,20 @@ internal sealed class AudioEngine : IDisposable
                 var processes = ApplicationAudioCatalog.Snapshot();
                 var currentGame = trackGame ? GameTitles.DetectProcessId(captureSelection) : 0;
                 if (currentGame != 0) { gameId = currentGame; gameName = processes.FirstOrDefault(p => p.Id == gameId)?.Name; }
+                else if (trackGame)
+                {
+                    // Not in front yet (or the front window is not recognised): a known game that is already running still counts.
+                    if (gameId == 0 && processes.FirstOrDefault(p => GameTitles.IsKnownGameProcess(p.Name)) is { } known) { gameId = known.Id; gameName = known.Name; }
+                    // Diagnostics: say once per name why the front window was not taken as the game (capped).
+                    else if (gameId == 0 && rejected.Count < 8 && GameTitles.ForegroundProcessName(captureSelection) is { } front && rejected.Add(front))
+                        AppLog.Info($"Game audio: front window '{front}' is not treated as a game (needs a known game or a fullscreen window).");
+                }
                 if (!processes.Any(p => p.Id == gameId && p.Name == gameName)) gameId = 0;
+                if (trackGame && gameId != lastLoggedGame)
+                {
+                    lastLoggedGame = gameId;
+                    AppLog.Info(gameId == 0 ? "Game audio: no game detected." : $"Game audio: following {gameName} (PID {gameId}).");
+                }
                 var targets = ApplicationAudioCatalog.ResolveTargets(selection, processes, gameId);
                 var desired = targets.Select(t => t.SlotId).ToHashSet();
                 CaptureSlot[] existing;
@@ -324,14 +363,17 @@ internal sealed class AudioEngine : IDisposable
                 });
             }
 
+            var audible = false;
             for (var i = 0; i < mixed.Length; i++)
             {
                 var sample = Math.Tanh(mixed[i]);
                 var value = (short)Math.Clamp((int)Math.Round(sample * 32767f), short.MinValue, short.MaxValue);
+                if (value is > 3 or < -3) audible = true;
                 pcm[i * 2] = (byte)value;
                 pcm[i * 2 + 1] = (byte)(value >> 8);
             }
 
+            if (audible) Volatile.Write(ref _lastAudible, start);
             Levels = levels.ToArray();
             PcmReady?.Invoke(pcm, start);
             }

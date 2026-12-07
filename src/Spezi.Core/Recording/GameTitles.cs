@@ -36,6 +36,19 @@ public static class GameTitles
         return (int)processId;
     }
 
+    // True for process names of games Spezi knows by name (used to find a game that is running but not in front).
+    internal static bool IsKnownGameProcess(string processName) => Known.ContainsKey(processName);
+
+    // Name of the process that owns the window game detection looks at; for diagnostics only.
+    internal static string? ForegroundProcessName(CaptureSelection? capture)
+    {
+        var window = capture?.Kind == CaptureKind.Window ? capture.Handle : Native.GetForegroundWindow();
+        if (window == 0) return null;
+        Native.GetWindowThreadProcessId(window, out var processId);
+        try { using var process = Process.GetProcessById((int)processId); return process.ProcessName; }
+        catch { return null; }
+    }
+
     static string? DetectWindow(nint window)
     {
         if (window == 0 || !Native.IsWindowVisible(window)) return null;

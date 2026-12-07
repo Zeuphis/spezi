@@ -115,6 +115,9 @@ public sealed partial class Recorder : IDisposable
         IMFMediaType? audioType;
         string directory;
         FrameStats? stats;
+        long audibleAt;
+        bool expectsAudio;
+        string audioSources;
         lock (_gate)
         {
             if (!_replayEnabled)
@@ -123,6 +126,9 @@ public sealed partial class Recorder : IDisposable
             videoType = CloneType(_videoEncoder?.OutputType);
             audioType = CloneType(_audioEncoder?.OutputType);
             stats = _frameStats;
+            audibleAt = _audio.LastAudibleAt;
+            expectsAudio = _audio.ExpectsAudio;
+            audioSources = _audio.DescribeSources();
             directory = _request?.Settings.OutputDirectory ?? SettingsStore.Load().OutputDirectory;
             gameTitle ??= video.Length > 0 && _gameLastSeen >= video[0].Timestamp ? _replayGameTitle : null;
         }
@@ -146,7 +152,10 @@ public sealed partial class Recorder : IDisposable
                 WritePackets(pendingPath, videoType, audioType, video, audio);
                 File.Move(pendingPath, path);
                 AppLog.Info(DescribeClip(video, stats));
-                Raise(NoticeKind.ClipSaved, $"Clip saved ({FormatDuration(buffered)}).", path);
+                // Audio newer than the clip start means at least one audible block is inside the clip.
+                var silent = expectsAudio && (audio.Length == 0 || audibleAt < video[0].Timestamp);
+                if (silent) AppLog.Warn("Clip has no audible audio. " + audioSources);
+                Raise(NoticeKind.ClipSaved, $"Clip saved ({FormatDuration(buffered)})." + (silent ? " No audio was captured. Check Settings › Audio." : ""), path);
                 return (string?)path;
             }
         });

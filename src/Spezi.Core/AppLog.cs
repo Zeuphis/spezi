@@ -14,6 +14,8 @@ public static class AppLog
 
     public static void Info(string message) => Write("INFO", message);
 
+    public static void Warn(string message) => Write("WARN", message);
+
     public static void Error(string message, Exception? exception = null)
     {
         var text = exception == null ? message : message + " | " + exception;

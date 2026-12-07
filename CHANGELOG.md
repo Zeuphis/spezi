@@ -2,6 +2,11 @@
 
 All notable changes to Spezi. The version is defined once in `Directory.Build.props`.
 
+## Unreleased
+
+- **Silent clips fixed:** with "Selected apps only" and "Current game", a game that refuses the process start-time query (protected or elevated) was skipped without any message, so the clip got an empty audio track. Spezi now attaches by process ID anyway. A known game that is already running is also picked up when it is not in front yet.
+- **Audio diagnostics:** `spezi.log` now lists the active audio sources at every pipeline start (`Audio sources: …`), logs which game the app audio follows (or why the front window was not taken as a game), and writes a warning when a saved clip has no audible audio. The clip toast then says "No audio was captured. Check Settings › Audio."
+
 ## 1.4.3
 
 - **Smoother clips under GPU load (for example while streaming with OBS):** frames are timestamped on an exact 60 fps grid instead of the moment their conversion finished, so GPU or encoder delays no longer cause uneven frame spacing. When capture falls a whole frame behind, the missed frames are skipped cleanly instead of shifting the timing.
