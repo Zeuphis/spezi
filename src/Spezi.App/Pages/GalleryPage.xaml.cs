@@ -608,6 +608,100 @@ public partial class GalleryPage : System.Windows.Controls.UserControl
         Process.Start(new ProcessStartInfo("explorer.exe", path) { UseShellExecute = true });
     }
 
+    static int _exporting;
+
+    void ExportGif(object sender, RoutedEventArgs e)
+    {
+        if (RowOf(sender) is { Path.Length: > 0 } row) StartExport(row.Path, gif: true);
+    }
+
+    void ExportDiscord(object sender, RoutedEventArgs e)
+    {
+        if (RowOf(sender) is { Path.Length: > 0 } row) StartExport(row.Path, gif: false);
+    }
+
+    // One export at a time on a low-priority background thread; progress is a quiet line under the title.
+    void StartExport(string clip, bool gif)
+    {
+        if (Interlocked.CompareExchange(ref _exporting, 1, 0) != 0)
+        {
+            ShowExport("An export is already running.", null);
+            return;
+        }
+        var label = gif ? "GIF" : "Discord MP4";
+        ShowExport($"Exporting {label}\u2026", null);
+        var lastPercent = -1;
+        var progress = new Progress<double>(value =>
+        {
+            var percent = (int)(value * 100);
+            if (percent == lastPercent || Volatile.Read(ref _exporting) == 0) return;
+            lastPercent = percent;
+            ShowExport($"Exporting {label}\u2026 {percent} %", null);
+        });
+        AppLog.Info($"Export started: {label} from {Path.GetFileName(clip)}");
+        var thread = new Thread(() =>
+        {
+            string? result = null;
+            string message;
+            try
+            {
+                if (gif)
+                {
+                    result = GifExport.Export(clip, progress, CancellationToken.None);
+                    message = $"GIF saved ({new FileInfo(result).Length / 1e6:0.0} MB)";
+                }
+                else
+                {
+                    var export = ClipExport.ExportForDiscord(clip, progress, CancellationToken.None);
+                    result = export.Path;
+                    message = export.Start > TimeSpan.Zero
+                        ? $"Discord MP4 saved ({export.Bytes / 1e6:0.0} MB, last {export.Length:m\\:ss} to stay under 10 MB)"
+                        : $"Discord MP4 saved ({export.Bytes / 1e6:0.0} MB)";
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLog.Error($"{label} export failed.", ex);
+                message = $"{label} export failed: {ex.Message}";
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _exporting, 0);
+            }
+            Dispatcher.BeginInvoke(() =>
+            {
+                ShowExport(message, result);
+                if (!gif && result != null) RefreshList(keepPage: true);
+            });
+        })
+        { IsBackground = true, Name = "Spezi export", Priority = ThreadPriority.BelowNormal };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+    }
+
+    void ShowExport(string text, string? file)
+    {
+        ExportText.Inlines.Clear();
+        ExportText.Inlines.Add(new System.Windows.Documents.Run(text));
+        if (file != null)
+        {
+            ExportText.Inlines.Add(new System.Windows.Documents.Run(" \u00B7 "));
+            var link = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run("Show"))
+            {
+                Foreground = (System.Windows.Media.Brush)FindResource("Accent"),
+                TextDecorations = null,
+                Cursor = System.Windows.Input.Cursors.Hand,
+            };
+            link.Click += (_, _) =>
+            {
+                try { Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{file}\"") { UseShellExecute = true }); }
+                catch (Exception ex) { AppLog.Error("Could not open the export folder.", ex); }
+            };
+            ExportText.Inlines.Add(link);
+        }
+        ExportText.Visibility = Visibility.Visible;
+    }
+
     static ClipRow? RowOf(object sender) => (sender as FrameworkElement)?.DataContext as ClipRow;
 
     public sealed class ClipRow : INotifyPropertyChanged

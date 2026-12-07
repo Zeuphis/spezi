@@ -92,6 +92,9 @@ internal sealed class H264Encoder : IDisposable
         AppLog.Info($"Encoder started: {Name}, hardware={_hardware}, {width}x{height}@{fps}, {bitrateKbps} kbps");
     }
 
+    // Frames waiting for the encoder; offline exports use this for backpressure instead of dropping.
+    public int Pending { get { lock (_queueGate) return _queue.Count; } }
+
     public void RequestKeyframe() => Interlocked.Exchange(ref _forceKeyframe, 1);
 
     // Returns false only when the frame was dropped because the encoder queue was full.

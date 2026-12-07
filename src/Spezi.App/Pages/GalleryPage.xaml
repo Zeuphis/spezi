@@ -59,6 +59,9 @@
       <MenuItem Header="Edit note" Click="EditNote"/>
       <MenuItem Header="Open folder" Click="OpenItem"/>
       <Separator/>
+      <MenuItem Header="Export GIF" Click="ExportGif" ToolTip="Last 10 seconds, 15 fps, 480 px wide"/>
+      <MenuItem Header="Export Discord MP4 (&lt;10 MB)" Click="ExportDiscord"/>
+      <Separator/>
       <MenuItem Header="Delete" Foreground="{StaticResource Warn}" Click="Delete"/>
     </ContextMenu>
     <Style x:Key="FilterChip" TargetType="RadioButton">
@@ -92,6 +95,7 @@
         <StackPanel>
           <TextBlock Text="Gallery" FontSize="26" FontWeight="SemiBold"/>
           <TextBlock x:Name="LibraryText" Text="Your saved moments." Foreground="{StaticResource Muted}" FontSize="11" Margin="0,4,40,0"/>
+          <TextBlock x:Name="ExportText" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,2,40,0" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
         </StackPanel>
         <Button Style="{StaticResource GalleryButton}" HorizontalAlignment="Right" VerticalAlignment="Center" Click="OpenRoot" ToolTip="Open clips folder" AutomationProperties.Name="Open clips folder" Background="Transparent">
           <Path Data="M2,6 H8 L10,8 H20 V18 H2 Z" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4" Width="16" Height="14" Stretch="Uniform"/>

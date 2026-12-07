@@ -11,7 +11,7 @@ namespace Spezi.Core;
 // MP4 writing helpers for saved replay clips (split out of Recorder.cs, unchanged).
 public sealed partial class Recorder
 {
-    static void WritePackets(string path, IMFMediaType videoType, IMFMediaType? audioType, EncodedPacket[] video, EncodedPacket[] audio)
+    internal static void WritePackets(string path, IMFMediaType videoType, IMFMediaType? audioType, EncodedPacket[] video, EncodedPacket[] audio)
     {
         using var attributes = SegmentedSession.CreateWriterAttributes();
         var writer = MediaFactory.MFCreateSinkWriterFromURL(path, null!, attributes);
