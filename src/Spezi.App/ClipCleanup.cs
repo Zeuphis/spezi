@@ -9,7 +9,7 @@ namespace Spezi.App;
 // no timer of its own. Favorites are never deleted.
 static class ClipCleanup
 {
-    static readonly string StampPath = Path.Combine(Path.GetDirectoryName(AppLog.FilePath)!, "cleanup-last-run.txt");
+    static readonly string StampPath = Path.Combine(AppLog.DataDirectory, "cleanup-last-run.txt");
     static int _running;
 
     public static void RunIfDue(AppSettings settings, bool force = false)

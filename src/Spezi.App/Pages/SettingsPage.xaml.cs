@@ -574,6 +574,22 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
         e.Handled = true;
     }
 
+    void OpenLog(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var path = AppLog.FilePath;
+            if (File.Exists(path))
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
+            else
+            {
+                Directory.CreateDirectory(AppLog.DirectoryPath);
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", AppLog.DirectoryPath) { UseShellExecute = true });
+            }
+        }
+        catch (Exception ex) { AppLog.Error("Could not open the log.", ex); }
+    }
+
     void SystemAudioChanged(object sender, RoutedEventArgs e)
     {
         if (_loading) return;

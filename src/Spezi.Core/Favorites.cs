@@ -2,14 +2,14 @@ using System.Text.Json;
 
 namespace Spezi.Core;
 
-// Favorite clips, keyed by path relative to the clip folder. Stored beside the log in
+// Favorite clips, keyed by path relative to the clip folder. Stored in
 // %LocalAppData%\Spezi\favorites.json; video files are never touched.
 public static class Favorites
 {
     static readonly object Gate = new();
     static HashSet<string>? _keys;
 
-    public static string FilePath { get; } = Path.Combine(Path.GetDirectoryName(AppLog.FilePath)!, "favorites.json");
+    public static string FilePath { get; } = Path.Combine(AppLog.DataDirectory, "favorites.json");
 
     public static string Key(string root, string path) =>
         Path.GetRelativePath(Path.GetFullPath(root), Path.GetFullPath(path)).Replace('\\', '/');

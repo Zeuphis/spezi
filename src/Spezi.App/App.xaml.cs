@@ -20,7 +20,7 @@ public partial class App : System.Windows.Application
     {
         try
         {
-            var folder = Path.Combine(Path.GetDirectoryName(Spezi.Core.AppLog.FilePath)!, "logs");
+            var folder = Spezi.Core.AppLog.DirectoryPath;
             Directory.CreateDirectory(folder);
             var file = Path.Combine(folder, $"crash-{DateTime.Now:yyyyMMdd-HHmmss-fff}.log");
             var process = System.Diagnostics.Process.GetCurrentProcess();
@@ -43,6 +43,7 @@ public partial class App : System.Windows.Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        Spezi.Core.AppLog.Start();
         var culture = CultureInfo.GetCultureInfo("en-US");
         CultureInfo.DefaultThreadCurrentCulture = culture;
         CultureInfo.DefaultThreadCurrentUICulture = culture;
@@ -70,7 +71,7 @@ public partial class App : System.Windows.Application
             try
             {
             System.Windows.MessageBox.Show(
-                "Spezi encountered an error. Details are in %LocalAppData%\\Spezi\\spezi.log.",
+                "Spezi encountered an error. Details are in %LocalAppData%\\Spezi\\logs.",
                 "Spezi",
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);

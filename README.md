@@ -59,7 +59,7 @@ Changes are saved automatically to `%AppData%\Spezi\settings.json`.
 - **Notifications** – toasts for starts, stops and saved clips, with display duration.
 - **Background** – start with Windows, start replay automatically, check for updates on startup.
 
-The log file is `%LocalAppData%\Spezi\spezi.log`.
+Each start writes a new log to `%LocalAppData%\Spezi\logs\session-yyyyMMdd-HHmmss.log`. The newest 20 sessions are kept, and logs older than 30 days are removed. Settings has an Open log link that selects the current file.
 
 ## Build from source
 
