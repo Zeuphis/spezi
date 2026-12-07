@@ -185,7 +185,7 @@
                         </Grid>
                       </Viewbox>
                       <Border x:Name="Frame" CornerRadius="8" BorderThickness="1" BorderBrush="Transparent" IsHitTestVisible="False"/>
-                      <Border Background="#E61B2026" CornerRadius="4" Padding="5,1" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="6"><TextBlock Text="{Binding DurationText}" FontSize="10" FontWeight="SemiBold" Foreground="White"/></Border>
+                      <Border Background="#E61B2026" CornerRadius="4" Padding="5,1" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="6"><TextBlock Text="{Binding BadgeText}" FontSize="10" FontWeight="SemiBold" Foreground="White"/></Border>
                     </Grid>
                   </Button>
                   <Button x:Name="StarButton" Style="{StaticResource StarButton}" Click="ToggleFavorite" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6" Opacity="0" ToolTip="Favorite" AutomationProperties.Name="Favorite"/>

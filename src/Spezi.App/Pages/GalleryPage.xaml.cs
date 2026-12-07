@@ -468,8 +468,16 @@ public partial class GalleryPage : System.Windows.Controls.UserControl
         public string DurationText
         {
             get => _duration;
-            set { _duration = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DurationText))); }
+            set
+            {
+                _duration = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DurationText)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(BadgeText)));
+            }
         }
+
+        // Duration comes from the on-disk preview cache, size from the folder scan: no extra IO here.
+        public string BadgeText => SizeText.Length == 0 ? _duration : $"{_duration} \u00B7 {SizeText}";
 
         public ImageSource? Thumbnail
         {

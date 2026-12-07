@@ -5,6 +5,7 @@ All notable changes to Spezi. The version is defined once in `Directory.Build.pr
 ## Unreleased
 
 - **Quiet during fullscreen (on by default):** while a fullscreen game or app is in front, Spezi shows no notifications. The message goes to the session log and the tray tooltip instead. Settings › Appearance › "Quiet during fullscreen" turns it off.
+- **Clip size on tiles:** gallery tiles show the file size next to the duration (for example `00:42 · 84.6 MB`). Both come from the folder scan and the existing on-disk preview cache, so nothing extra is read on the UI thread.
 
 ## 1.4.3
 
