@@ -2,16 +2,13 @@
 
 All notable changes to Spezi. The version is defined once in `Directory.Build.props`.
 
-## Unreleased
-
-- **Session logs:** each start writes a new file to `%LocalAppData%\Spezi\logs\session-yyyyMMdd-HHmmss.log` instead of one growing `spezi.log`. The first lines record the Spezi version, Windows version and start time. A session still rotates at 4 MB as a safety net. The newest 20 session files are kept, and anything older than 30 days is removed. Existing `spezi.log` / `spezi.old.log` are deleted once on startup. Settings has an Open log link; the error dialog points to the logs folder.
-- **Silent clips fixed:** with "Selected apps only" and "Current game", a game that refuses the process start-time query (protected or elevated) was skipped without any message, so the clip got an empty audio track. Spezi now attaches by process ID anyway. A known game that is already running is also picked up when it is not in front yet.
-- **Audio diagnostics:** the session log now lists the active audio sources at every pipeline start (`Audio sources: …`), logs which game the app audio follows (or why the front window was not taken as a game), and writes a warning when a saved clip has no audible audio. The clip toast then says "No audio was captured. Check Settings › Audio."
-
 ## 1.4.3
 
 - **Smoother clips under GPU load (for example while streaming with OBS):** frames are timestamped on an exact 60 fps grid instead of the moment their conversion finished, so GPU or encoder delays no longer cause uneven frame spacing. When capture falls a whole frame behind, the missed frames are skipped cleanly instead of shifting the timing.
-- **Clip diagnostics:** every saved clip writes one line to `spezi.log`, e.g. `Clip stats: 3600 frames, 12 dup, 0 dropped (0 late, 0 encoder), max gap 17 ms`. Stopping the pipeline logs the encoder's dropped frames. Nothing is counted on healthy frames, so this costs no extra work.
+- **Clip diagnostics:** every saved clip writes one line to the session log, e.g. `Clip stats: 3600 frames, 12 dup, 0 dropped (0 late, 0 encoder), max gap 17 ms`. Stopping the pipeline logs the encoder's dropped frames. Nothing is counted on healthy frames, so this costs no extra work.
+- **Silent clips fixed:** with "Selected apps only" and "Current game", a game that refuses the process start-time query (protected or elevated) was skipped without any message, so the clip got an empty audio track. Spezi now attaches by process ID anyway. A known game that is already running is also picked up when it is not in front yet.
+- **Audio diagnostics:** the session log now lists the active audio sources at every pipeline start (`Audio sources: …`), logs which game the app audio follows (or why the front window was not taken as a game), and writes a warning when a saved clip has no audible audio. The clip toast then says "No audio was captured. Check Settings › Audio."
+- **Session logs:** each start writes a new file to `%LocalAppData%\Spezi\logs\session-yyyyMMdd-HHmmss.log` instead of one growing `spezi.log`. The first lines record the Spezi version, Windows version and start time. A session still rotates at 4 MB as a safety net. The newest 20 session files are kept, and anything older than 30 days is removed. Existing `spezi.log` / `spezi.old.log` are deleted once on startup. Settings has an Open log link; the error dialog points to the logs folder.
 
 ## 1.4.2
 
