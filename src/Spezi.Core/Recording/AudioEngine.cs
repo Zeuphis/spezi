@@ -28,6 +28,12 @@ internal sealed class AudioEngine : IDisposable
     long _lastAudible = long.MinValue;
     string _modeText = "";
     string[] _selectedApps = [];
+    // Push to talk: virtual key that opens the microphone, 0 = off. Read once per 20 ms mix block.
+    volatile int _pushToTalkKey;
+    long _pushToTalkUntil = long.MinValue;
+    float _pushToTalkLevel = 1;
+    // The mix runs about 100 ms behind capture, so keep the mic open a little after release.
+    const long PushToTalkRelease = 200 * TimeSpan.TicksPerMillisecond;
 
     public event Action<byte[], long>? PcmReady;
     public event Action<string>? DeviceLost;
@@ -98,12 +104,15 @@ internal sealed class AudioEngine : IDisposable
             throw new NotSupportedException("App audio requires Windows 11 or Windows build 20348 or later. Use all system audio on this PC.");
         _clock = clock;
         _applicationMode = settings.AudioMode == AudioCaptureMode.Applications;
+        _pushToTalkKey = PushToTalkKeyOf(settings);
+        _pushToTalkUntil = long.MinValue;
+        _pushToTalkLevel = _pushToTalkKey == 0 ? 1 : 0;
         Volatile.Write(ref _lastAudible, long.MinValue);
         ExpectsAudio = settings.CaptureSystemAudio != false || settings.RecordMicrophone;
         _selectedApps = settings.AudioApplicationIds.ToArray();
         _modeText = (settings.CaptureSystemAudio == false ? "system audio off"
             : _applicationMode ? "selected apps [" + string.Join(", ", _selectedApps) + "]" : "all output devices")
-            + ", microphone " + (settings.RecordMicrophone ? "on" : "off");
+            + ", microphone " + (settings.RecordMicrophone ? (_pushToTalkKey != 0 ? $"push to talk (key 0x{_pushToTalkKey:X2})" : "on") : "off");
         _silenceOnly = Environment.GetEnvironmentVariable("SPEZI_SILENCE") == "1";
         if (_silenceOnly)
         {
@@ -158,8 +167,24 @@ internal sealed class AudioEngine : IDisposable
         }
     }
 
+    static int PushToTalkKeyOf(AppSettings settings) =>
+        settings.RecordMicrophone && settings.PushToTalk && settings.PushToTalkKey is > 0 and < 256 ? settings.PushToTalkKey : 0;
+
+    // Microphone gain for this block: 1 while the key is held (plus a short release tail), else 0.
+    float PushToTalkTarget(long now)
+    {
+        var key = _pushToTalkKey;
+        if (key == 0) return 1;
+        if ((GetAsyncKeyState(key) & 0x8000) != 0) _pushToTalkUntil = now + PushToTalkRelease;
+        return now <= _pushToTalkUntil ? 1 : 0;
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern short GetAsyncKeyState(int virtualKey);
+
     public void UpdateGains(AppSettings settings)
     {
+        _pushToTalkKey = PushToTalkKeyOf(settings);
         lock (_gate)
         {
             if (_applicationGains != null)
@@ -335,17 +360,24 @@ internal sealed class AudioEngine : IDisposable
             Array.Clear(mixed);
             levels.Clear();
             var slots = Volatile.Read(ref _activeSlots);
+            // Push to talk: ramp the microphone over one block instead of switching hard (no clicks).
+            var talkFrom = _pushToTalkLevel;
+            var talkTo = PushToTalkTarget(_clock?.Now() ?? 0);
+            _pushToTalkLevel = talkTo;
 
             foreach (var slot in slots)
             {
                 var got = slot.Read(start, frames, channel);
                 var peak = 0f;
-                if (got)
+                var muted = slot.Microphone && talkFrom == 0 && talkTo == 0;
+                if (got && !muted)
                 {
-                    var gain = slot.Gain;
+                    var gain = (float)slot.Gain;
+                    var ramp = slot.Microphone && talkFrom != talkTo;
                     for (var i = 0; i < mixed.Length; i++)
                     {
-                        var sample = channel[i] * (float)gain;
+                        var level = ramp ? talkFrom + (talkTo - talkFrom) * (i / (float)mixed.Length) : slot.Microphone ? talkTo : 1f;
+                        var sample = channel[i] * gain * level;
                         mixed[i] += sample;
                         var abs = Math.Abs(sample);
                         if (abs > peak)

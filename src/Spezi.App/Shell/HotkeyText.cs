@@ -27,6 +27,19 @@ static class HotkeyText
         return string.Join(" + ", parts);
     }
 
+    // A single key for push to talk, including the mouse buttons GetAsyncKeyState can read.
+    public static string FormatKey(int virtualKey) => virtualKey switch
+    {
+        <= 0 or >= 256 => "Not set",
+        0x04 => "Middle mouse",
+        0x05 => "Mouse 4",
+        0x06 => "Mouse 5",
+        0x21 => "Page Up",
+        0x22 => "Page Down",
+        0x14 => "Caps Lock",
+        _ => KeyInterop.KeyFromVirtualKey(virtualKey).ToString()
+    };
+
     public static bool TryFromKey(System.Windows.Input.KeyEventArgs args, out HotkeyBinding binding)
     {
         var key = args.Key == Key.System ? args.SystemKey : args.Key;

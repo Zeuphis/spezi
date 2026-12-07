@@ -192,6 +192,10 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
         MicBox.IsChecked = settings.RecordMicrophone;
         MicMonoBox.IsChecked = settings.MicrophoneMono;
         MicMonoBox.IsEnabled = settings.RecordMicrophone;
+        PushToTalkBox.IsChecked = settings.PushToTalk;
+        PushToTalkBox.IsEnabled = settings.RecordMicrophone;
+        PushToTalkKeyBox.Text = HotkeyText.FormatKey(settings.PushToTalkKey);
+        PushToTalkKeyBox.IsEnabled = settings.RecordMicrophone && settings.PushToTalk;
         ReplayDuration.Seconds = settings.ReplaySeconds;
         ReplayMemoryText.Text = AppSettings.ReplayMemoryText(settings.ReplaySeconds, settings.VideoBitrateKbps);
         AudioModeBox.SelectedIndex = settings.AudioMode == AudioCaptureMode.Applications ? 1 : 0;
@@ -527,6 +531,47 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
         if (_loading) return;
         _controller.Settings.MicrophoneMono = MicMonoBox.IsChecked == true;
         _controller.Save();  // applied live to a running mixer
+    }
+
+    void PushToTalkChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _controller.Settings.PushToTalk = PushToTalkBox.IsChecked == true;
+        PushToTalkKeyBox.IsEnabled = _controller.Settings.PushToTalk;
+        _controller.Save();  // applied live to a running mixer
+    }
+
+    void CapturePushToTalkKey(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        var key = e.Key == System.Windows.Input.Key.System ? e.SystemKey : e.Key;
+        if (key is System.Windows.Input.Key.Tab or System.Windows.Input.Key.Escape) return;  // keep keyboard navigation
+        e.Handled = true;
+        if (e.IsRepeat) return;
+        var virtualKey = System.Windows.Input.KeyInterop.VirtualKeyFromKey(key);
+        if (virtualKey is <= 0 or >= 256) return;
+        SetPushToTalkKey(virtualKey);
+    }
+
+    void CapturePushToTalkButton(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        // Side buttons only: left/right click must keep working on the field.
+        var virtualKey = e.ChangedButton switch
+        {
+            System.Windows.Input.MouseButton.XButton1 => 0x05,
+            System.Windows.Input.MouseButton.XButton2 => 0x06,
+            System.Windows.Input.MouseButton.Middle => 0x04,
+            _ => 0
+        };
+        if (virtualKey == 0) return;
+        e.Handled = true;
+        SetPushToTalkKey(virtualKey);
+    }
+
+    void SetPushToTalkKey(int virtualKey)
+    {
+        _controller.Settings.PushToTalkKey = virtualKey;
+        _controller.Save();
+        PushToTalkKeyBox.Text = HotkeyText.FormatKey(virtualKey);
     }
 
     void MicChanged(object sender, RoutedEventArgs e)

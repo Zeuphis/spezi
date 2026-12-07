@@ -224,6 +224,13 @@
           <CheckBox x:Name="MicMonoBox" Style="{StaticResource SettingSwitch}" Checked="MicMonoChanged" Unchecked="MicMonoChanged" Margin="0,8,0,0" AutomationProperties.Name="Microphone mono">
             <StackPanel><TextBlock Text="Mono" FontSize="13" FontWeight="SemiBold"/><TextBlock Text="Center the microphone. Off keeps its channels as captured." Style="{StaticResource SettingLabel}" Margin="0,2,0,0"/></StackPanel>
           </CheckBox>
+          <Grid Margin="0,8,0,0">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="140"/></Grid.ColumnDefinitions>
+            <CheckBox x:Name="PushToTalkBox" Style="{StaticResource SettingSwitch}" Checked="PushToTalkChanged" Unchecked="PushToTalkChanged" AutomationProperties.Name="Push to talk">
+              <StackPanel><TextBlock Text="Push to talk" FontSize="13" FontWeight="SemiBold"/><TextBlock Text="Records the microphone only while you hold the key. Click the field and press a key or mouse side button." Style="{StaticResource SettingLabel}" Margin="0,2,0,0"/></StackPanel>
+            </CheckBox>
+            <TextBox x:Name="PushToTalkKeyBox" Grid.Column="1" IsReadOnly="True" Margin="12,0,0,0" VerticalAlignment="Center" PreviewKeyDown="CapturePushToTalkKey" PreviewMouseDown="CapturePushToTalkButton" FontSize="10.5" FontWeight="SemiBold" TextAlignment="Center" Padding="6,9" AutomationProperties.Name="Push to talk key"/>
+          </Grid>
         </StackPanel>
       </Border>
 

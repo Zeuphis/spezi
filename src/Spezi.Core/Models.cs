@@ -65,6 +65,9 @@ public sealed class AppSettings
     public string? MicrophoneId { get; set; }
     // true: microphone channels are averaged and centered; false: kept as captured (stereo).
     public bool MicrophoneMono { get; set; } = true;
+    // Push to talk: the microphone is only mixed while this key (or mouse side button) is held.
+    public bool PushToTalk { get; set; }
+    public int PushToTalkKey { get; set; } = 0x05; // Mouse button 4 (back side button)
     public Dictionary<string, double> DeviceGains { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public bool StartWithWindows { get; set; }
     public bool AutoReplayWhenPlaying { get; set; }
