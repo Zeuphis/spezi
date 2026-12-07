@@ -55,7 +55,8 @@
     </Style>
     <ContextMenu x:Key="ClipMenu" x:Shared="False" DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}" Placement="Bottom">
       <MenuItem Header="Open in default player" Click="Play"/>
-      <MenuItem Header="Rename" Click="Rename"/>
+      <MenuItem Header="Rename" InputGestureText="F2" Click="Rename"/>
+      <MenuItem Header="Edit note" Click="EditNote"/>
       <MenuItem Header="Open folder" Click="OpenItem"/>
       <Separator/>
       <MenuItem Header="Delete" Foreground="{StaticResource Warn}" Click="Delete"/>
@@ -163,6 +164,9 @@
               <StackPanel VerticalAlignment="Center">
                 <TextBlock Text="{Binding DisplayName}" ToolTip="{Binding Name}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
                 <TextBlock Text="{Binding DetailText}" FontSize="10.5" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="0,3,0,0"/>
+                <Button x:Name="HeroNote" Style="{StaticResource LinkButton}" Click="EditNote" HorizontalAlignment="Left" Padding="0,2" Margin="0,3,0,0" ToolTip="Edit note" AutomationProperties.Name="Edit note of latest clip">
+                  <TextBlock Text="{Binding NoteText}" FontSize="11" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" MaxWidth="420"/>
+                </Button>
               </StackPanel>
               <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                 <Button Style="{StaticResource GalleryButton}" Click="ToggleFavorite" ToolTip="Favorite" AutomationProperties.Name="Favorite latest clip" Margin="8,0,0,0">
@@ -190,7 +194,7 @@
               <DataTemplate>
                 <StackPanel x:Name="ClipCard" Margin="0,0,8,12" Loaded="RowVisible" Unloaded="RowHidden" DataContextChanged="RowContextChanged" IsVisibleChanged="RowVisibilityChanged">
                   <Grid>
-                  <Button x:Name="PlayButton" Style="{StaticResource PreviewButton}" Click="Play" ToolTip="{Binding DisplayName}" AutomationProperties.Name="{Binding DisplayName}" ContextMenu="{StaticResource ClipMenu}">
+                  <Button x:Name="PlayButton" Style="{StaticResource PreviewButton}" Click="Play" ToolTip="{Binding TipText}" AutomationProperties.Name="{Binding DisplayName}" ContextMenu="{StaticResource ClipMenu}">
                     <Grid>
                       <Viewbox Stretch="Uniform">
                         <Grid Width="160" Height="90" Background="#181C21">

@@ -126,12 +126,18 @@ public partial class GalleryPage : System.Windows.Controls.UserControl
                 return new List<ClipRow>();
             var files = ClipLibrary.VideoFiles(directory)
                 .Select(path => { cancellation.ThrowIfCancellationRequested(); return new FileInfo(path); })
-                .Where(file => query.Length == 0 || Path.GetRelativePath(directory, file.FullName).Contains(query, StringComparison.OrdinalIgnoreCase))
+                .Where(file => query.Length == 0 || Path.GetRelativePath(directory, file.FullName).Contains(query, StringComparison.OrdinalIgnoreCase)
+                    || ClipNotes.Get(directory, file.FullName).Contains(query, StringComparison.OrdinalIgnoreCase))
                 .OrderBy(file => file.LastWriteTimeUtc);
             if (newestFirst)
                 files = files.OrderByDescending(file => file.LastWriteTimeUtc);
             Favorites.Prune(directory);
-            return files.Take(400).Select(file => new ClipRow(file, directory) { IsFavorite = Favorites.Contains(directory, file.FullName) }).ToList();
+            ClipNotes.Prune(directory);
+            return files.Take(400).Select(file => new ClipRow(file, directory)
+            {
+                IsFavorite = Favorites.Contains(directory, file.FullName),
+                Note = ClipNotes.Get(directory, file.FullName)
+            }).ToList();
         }, cancellation);
         }
         catch (OperationCanceledException) { return; }
@@ -404,7 +410,8 @@ public partial class GalleryPage : System.Windows.Controls.UserControl
     void GalleryKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         if (SearchBox.IsKeyboardFocusWithin) return;
-        if (e.Key == Key.Escape && _selected.Count > 0) { ClearSelection(); e.Handled = true; }
+        if (e.Key == Key.F2 && KeyboardTarget() is { } target) { RenameRow(target); e.Handled = true; }
+        else if (e.Key == Key.Escape && _selected.Count > 0) { ClearSelection(); e.Handled = true; }
         else if (e.Key == Key.Delete && _selected.Count > 0) { DeleteSelected(this, e); e.Handled = true; }
         else if (e.Key == Key.A && Keyboard.Modifiers == ModifierKeys.Control && _filtered.Count > 0)
         {
@@ -488,22 +495,71 @@ public partial class GalleryPage : System.Windows.Controls.UserControl
 
     void Rename(object sender, RoutedEventArgs e)
     {
-        if (RowOf(sender) is not { Path.Length: > 0 } row)
-            return;
-        var next = Prompt.Ask(Window.GetWindow(this), "New filename", Path.GetFileNameWithoutExtension(row.Path));
-        if (string.IsNullOrWhiteSpace(next))
+        if (RowOf(sender) is { Path.Length: > 0 } row) RenameRow(row);
+    }
+
+    void RenameRow(ClipRow row)
+    {
+        var owner = Window.GetWindow(this);
+        var next = Prompt.Ask(owner, "New filename", Path.GetFileNameWithoutExtension(row.Path))?.Trim();
+        if (string.IsNullOrWhiteSpace(next) || next == Path.GetFileNameWithoutExtension(row.Path))
             return;
         foreach (var invalid in Path.GetInvalidFileNameChars())
             next = next.Replace(invalid, '_');
-        var destination = Path.Combine(Path.GetDirectoryName(row.Path)!, next + ".mp4");
+        var extension = Path.GetExtension(row.Path);
+        var destination = Path.Combine(Path.GetDirectoryName(row.Path)!, next + (extension.Length > 0 ? extension : ".mp4"));
         if (File.Exists(destination))
         {
-            System.Windows.MessageBox.Show("A file with this name already exists.", "Spezi");
+            System.Windows.MessageBox.Show(owner, "A file with this name already exists.", "Spezi");
             return;
         }
-        File.Move(row.Path, destination);
-        Favorites.Move(_controller.Settings.OutputDirectory, row.Path, destination);
+        var root = _controller.Settings.OutputDirectory;
+        var oldPreview = ClipCache.FileFor(row.Path);
+        try
+        {
+            File.Move(row.Path, destination);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AppLog.Error("Rename failed: " + row.Path, ex);
+            System.Windows.MessageBox.Show(owner, "The clip could not be renamed. It may be open in another app.", "Spezi");
+            return;
+        }
+        AppLog.Info($"Clip renamed: {row.Path} -> {destination}");
+        Favorites.Move(root, row.Path, destination);
+        ClipNotes.Move(root, row.Path, destination);
+        _selected.Remove(row.Path);
+        // Keep the cached preview and duration: a rename keeps the file's size and time.
+        var newPreview = ClipCache.FileFor(destination);
+        foreach (var suffix in new[] { "", ".duration" })
+        {
+            try { if (File.Exists(oldPreview + suffix)) File.Move(oldPreview + suffix, newPreview + suffix, true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* rebuilt on demand */ }
+        }
         RefreshList(keepPage: true);
+    }
+
+    void EditNote(object sender, RoutedEventArgs e)
+    {
+        if (RowOf(sender) is { Path.Length: > 0 } row) EditNoteFor(row);
+    }
+
+    void EditNoteFor(ClipRow row)
+    {
+        var next = Prompt.Ask(Window.GetWindow(this), "Note", row.Note);
+        if (next == null) return;
+        var note = ClipNotes.Clean(next);
+        if (note == row.Note) return;
+        ClipNotes.Set(_controller.Settings.OutputDirectory, row.Path, note);
+        row.Note = note;
+    }
+
+    // F2 renames the focused clip, else the only selected clip, else the latest clip.
+    ClipRow? KeyboardTarget()
+    {
+        if ((Keyboard.FocusedElement as FrameworkElement)?.DataContext is ClipRow { Path.Length: > 0 } focused) return focused;
+        if (_selected.Count == 1 && SelectedRows() is [var only]) return only;
+        return Hero.Visibility == Visibility.Visible ? Hero.DataContext as ClipRow : null;
     }
 
     void OpenItem(object sender, RoutedEventArgs e)
@@ -582,7 +638,23 @@ public partial class GalleryPage : System.Windows.Controls.UserControl
             DetailText = $"{Game} \u00B7 {file.LastWriteTime:MMM d, yyyy HH:mm} \u00B7 {SizeText}";
         }
 
-        public static ClipRow Note(string text) => new(text);
+        public static ClipRow Placeholder(string text) => new(text);
+
+        string _note = "";
+        public string Note
+        {
+            get => _note;
+            set
+            {
+                _note = value ?? "";
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Note)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(NoteText)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(TipText)));
+            }
+        }
+
+        public string NoteText => _note.Length > 0 ? _note : "Add a note";
+        public string TipText => _note.Length > 0 ? DisplayName + "\n" + _note : DisplayName;
 
         bool _selected;
         public bool IsSelected
