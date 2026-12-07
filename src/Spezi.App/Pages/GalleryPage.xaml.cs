@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Spezi.Core;
@@ -29,6 +30,9 @@ public partial class GalleryPage : System.Windows.Controls.UserControl
     // Live refresh while the gallery is shown: file events are debounced into one rescan.
     readonly System.Windows.Threading.DispatcherTimer _liveDelay = new() { Interval = TimeSpan.FromMilliseconds(700) };
     FileSystemWatcher? _watcher;
+    // Multi-select (Ctrl/Shift click): paths of selected clips within the current filter.
+    readonly HashSet<string> _selected = new(StringComparer.OrdinalIgnoreCase);
+    string? _anchor;
 
     // Self-tests: every clip matching search + game filter, in display order (hero first).
     internal IReadOnlyList<ClipRow> FilteredRows => _filtered;
@@ -42,6 +46,7 @@ public partial class GalleryPage : System.Windows.Controls.UserControl
         _searchDelay.Tick += (_, _) => { _searchDelay.Stop(); RefreshList(); };
         _liveDelay.Tick += (_, _) => { _liveDelay.Stop(); RefreshList(keepPage: true); };
         Loaded += (_, _) => StartWatcher();
+        PreviewKeyDown += GalleryKeyDown;
         Unloaded += (_, _) =>
         {
             StopWatcher();
@@ -186,6 +191,7 @@ public partial class GalleryPage : System.Windows.Controls.UserControl
         _filtered = _gameFilter == null ? _all
             : _gameFilter == FavoritesFilter ? _all.Where(row => row.IsFavorite).ToList()
             : _all.Where(row => row.Game.Equals(_gameFilter, StringComparison.OrdinalIgnoreCase)).ToList();
+        SyncSelection();
         var hasHero = _gameFilter == null && _query.Length == 0 && _newestFirst && _filtered.Count > 0;
         var rest = hasHero ? _filtered.Skip(1).ToList() : _filtered;
         var pages = Math.Max(1, (rest.Count + PageSize - 1) / PageSize);
@@ -346,8 +352,128 @@ public partial class GalleryPage : System.Windows.Controls.UserControl
 
     void Play(object sender, RoutedEventArgs e)
     {
-        if (RowOf(sender) is { Path.Length: > 0 } row)
-            VideoLauncher.Open(row.Path, Window.GetWindow(this));
+        if (RowOf(sender) is not { Path.Length: > 0 } row) return;
+        var modifiers = Keyboard.Modifiers;
+        if ((modifiers & ModifierKeys.Shift) != 0 && _anchor != null) { SelectRange(row); return; }
+        if ((modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) != 0) { ToggleSelection(row); return; }
+        VideoLauncher.Open(row.Path, Window.GetWindow(this));
+    }
+
+    void ToggleSelection(ClipRow row)
+    {
+        if (!_selected.Remove(row.Path)) _selected.Add(row.Path);
+        _anchor = row.Path;
+        SyncSelection();
+    }
+
+    // Shift click: everything between the last clicked clip and this one, in display order (hero first).
+    void SelectRange(ClipRow row)
+    {
+        var from = _filtered.FindIndex(r => string.Equals(r.Path, _anchor, StringComparison.OrdinalIgnoreCase));
+        var to = _filtered.IndexOf(row);
+        if (from < 0 || to < 0) { ToggleSelection(row); return; }
+        for (var i = Math.Min(from, to); i <= Math.Max(from, to); i++) _selected.Add(_filtered[i].Path);
+        SyncSelection();
+    }
+
+    void ClearSelection(object? sender = null, RoutedEventArgs? e = null)
+    {
+        _selected.Clear();
+        _anchor = null;
+        SyncSelection();
+    }
+
+    // Keeps the selection inside the current filter and mirrors it onto the rows and the action bar.
+    void SyncSelection()
+    {
+        if (_selected.Count > 0)
+        {
+            var shown = new HashSet<string>(_filtered.Select(r => r.Path), StringComparer.OrdinalIgnoreCase);
+            _selected.RemoveWhere(path => !shown.Contains(path));
+        }
+        foreach (var row in _all) row.IsSelected = _selected.Contains(row.Path);
+        var count = _selected.Count;
+        SelectionBar.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        SelectionText.Text = count == 1 ? "1 clip selected" : $"{count} clips selected";
+        var allFavorite = count > 0 && SelectedRows().All(r => r.IsFavorite);
+        SelectionFavoriteText.Text = allFavorite ? "Unfavorite" : "Favorite";
+    }
+
+    List<ClipRow> SelectedRows() => _filtered.Where(r => _selected.Contains(r.Path)).ToList();
+
+    void GalleryKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (SearchBox.IsKeyboardFocusWithin) return;
+        if (e.Key == Key.Escape && _selected.Count > 0) { ClearSelection(); e.Handled = true; }
+        else if (e.Key == Key.Delete && _selected.Count > 0) { DeleteSelected(this, e); e.Handled = true; }
+        else if (e.Key == Key.A && Keyboard.Modifiers == ModifierKeys.Control && _filtered.Count > 0)
+        {
+            foreach (var row in _filtered) _selected.Add(row.Path);
+            SyncSelection();
+            e.Handled = true;
+        }
+    }
+
+    void FavoriteSelected(object sender, RoutedEventArgs e)
+    {
+        var rows = SelectedRows();
+        if (rows.Count == 0) return;
+        var favorite = !rows.All(r => r.IsFavorite);
+        var root = _controller.Settings.OutputDirectory;
+        foreach (var row in rows)
+        {
+            row.IsFavorite = favorite;
+            Favorites.Set(root, row.Path, favorite);
+        }
+        var page = _page;
+        BuildChips();
+        if (_gameFilter == FavoritesFilter) { _page = page; ApplyFilter(); }
+        else SyncSelection();
+    }
+
+    void OpenSelectedFolders(object sender, RoutedEventArgs e)
+    {
+        // One Explorer window per folder (at most three), each with its first selected clip highlighted.
+        foreach (var path in SelectedRows().GroupBy(r => Path.GetDirectoryName(r.Path), StringComparer.OrdinalIgnoreCase).Take(3).Select(g => g.First().Path))
+            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
+    }
+
+    void DeleteSelected(object sender, RoutedEventArgs e)
+    {
+        var rows = SelectedRows();
+        if (rows.Count == 0) return;
+        var favorites = rows.Count(r => r.IsFavorite);
+        var text = rows.Count == 1 ? $"Move “{rows[0].Name}” to the Recycle Bin?" : $"Move {rows.Count} clips to the Recycle Bin?";
+        if (favorites > 0) text += favorites == 1 ? " One of them is a favorite." : $" {favorites} of them are favorites.";
+        if (System.Windows.MessageBox.Show(Window.GetWindow(this), text, "Spezi", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK)
+            return;
+        var root = _controller.Settings.OutputDirectory;
+        var paths = rows.Select(r => r.Path).ToList();
+        ClearSelection();
+        _ = Task.Run(() =>
+        {
+            var deleted = 0;
+            foreach (var path in paths)
+            {
+                var thumbnail = ClipCache.FileFor(path);
+                try
+                {
+                    Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(path,
+                        Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
+                        Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin,
+                        Microsoft.VisualBasic.FileIO.UICancelOption.DoNothing);
+                    if (File.Exists(path)) continue;
+                    deleted++;
+                    Favorites.Set(root, path, false);
+                    try { File.Delete(thumbnail); File.Delete(thumbnail + ".duration"); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException)
+                {
+                    AppLog.Error("Could not delete " + path, ex);
+                }
+            }
+            AppLog.Info($"Gallery: {deleted} of {paths.Count} selected clip(s) moved to the Recycle Bin.");
+        }).ContinueWith(_ => Dispatcher.BeginInvoke(() => RefreshList(keepPage: true)), TaskScheduler.Default);
     }
 
     void ToggleFavorite(object sender, RoutedEventArgs e)
@@ -457,6 +583,13 @@ public partial class GalleryPage : System.Windows.Controls.UserControl
         }
 
         public static ClipRow Note(string text) => new(text);
+
+        bool _selected;
+        public bool IsSelected
+        {
+            get => _selected;
+            set { if (_selected == value) return; _selected = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected))); }
+        }
 
         bool _favorite;
         public bool IsFavorite
