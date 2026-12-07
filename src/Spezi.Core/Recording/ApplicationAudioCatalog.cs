@@ -8,6 +8,7 @@ namespace Spezi.Core.Recording;
 internal static class ApplicationAudioCatalog
 {
     static readonly string[] DiscordNames = ["Discord", "DiscordCanary", "DiscordPTB"];
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<int, byte> DeniedLogged = new();
     static readonly string[] TeamSpeakNames = ["TeamSpeak", "ts3client_win64", "ts3client_win32"];
 
     public static IReadOnlyList<AudioApplicationEntry> ListApplications(IEnumerable<string>? selected)
@@ -99,13 +100,22 @@ internal static class ApplicationAudioCatalog
                 parent = ancestor.ParentId;
             }
             if (covered) continue;
+            long started = 0;
             try
             {
                 using var process = Process.GetProcessById(candidate.Process.Id);
-                if (!process.HasExited && process.ProcessName.Equals(candidate.Process.Name, StringComparison.OrdinalIgnoreCase))
-                    targets.Add(new(candidate.Process.Id, process.StartTime.ToUniversalTime().Ticks, candidate.SourceId, candidate.Name));
+                if (process.HasExited || !process.ProcessName.Equals(candidate.Process.Name, StringComparison.OrdinalIgnoreCase)) continue;
+                started = process.StartTime.ToUniversalTime().Ticks;
             }
-            catch (Exception ex) when (ex is ArgumentException or System.ComponentModel.Win32Exception or InvalidOperationException) { }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { continue; }
+            catch (System.ComponentModel.Win32Exception ex)
+            {
+                // Protected or elevated games refuse the start-time query. Process loopback only needs the PID,
+                // so attach anyway instead of silently recording no app audio.
+                if (DeniedLogged.TryAdd(candidate.Process.Id, 0))
+                    AppLog.Info($"App audio: {candidate.Process.Name} (PID {candidate.Process.Id}) hides its start time ({ex.Message.Trim()}); attaching by PID.");
+            }
+            targets.Add(new(candidate.Process.Id, started, candidate.SourceId, candidate.Name));
         }
         return targets;
     }
