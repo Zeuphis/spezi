@@ -26,6 +26,9 @@ public sealed partial class NotificationSettingsViewModel : ObservableObject
     [ObservableProperty]
     private bool _checkForUpdatesOnStartup;
 
+    [ObservableProperty]
+    private bool _quietDuringFullscreen;
+
     public string ToastDurationText => $"{ToastDurationSeconds:0.#} seconds";
 
     public void Load()
@@ -37,12 +40,14 @@ public sealed partial class NotificationSettingsViewModel : ObservableObject
             StatusToasts = settings.StatusToasts;
             ToastDurationSeconds = AppSettings.ValidToastDuration(settings.ToastDurationSeconds);
             CheckForUpdatesOnStartup = settings.CheckForUpdatesOnStartup;
+            QuietDuringFullscreen = settings.QuietDuringFullscreen;
         }
         finally { _loading = false; }
     }
 
     partial void OnStatusToastsChanged(bool value) => Apply(s => s.StatusToasts = value);
     partial void OnCheckForUpdatesOnStartupChanged(bool value) => Apply(s => s.CheckForUpdatesOnStartup = value);
+    partial void OnQuietDuringFullscreenChanged(bool value) => Apply(s => s.QuietDuringFullscreen = value);
 
     partial void OnToastDurationSecondsChanged(double value)
     {

@@ -131,6 +131,7 @@
           <Grid Margin="0,0,0,4"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Display duration" FontSize="11.5" Foreground="{StaticResource Muted}"/><TextBlock x:Name="ToastDurationText" Text="{Binding ToastDurationText}" Grid.Column="1" Foreground="{DynamicResource AccentText}" FontSize="11.5" FontWeight="SemiBold"/></Grid>
           <Slider x:Name="ToastDurationSlider" Minimum="1" Maximum="15" TickFrequency="0.5" IsSnapToTickEnabled="True" SmallChange="0.5" LargeChange="1" Value="{Binding ToastDurationSeconds}" AutomationProperties.Name="Notification display duration"/>
           <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="1 second" FontSize="9.5" Foreground="{StaticResource Muted}"/><TextBlock Grid.Column="1" Text="15 seconds" FontSize="9.5" Foreground="{StaticResource Muted}"/></Grid>
+          <CheckBox x:Name="QuietFullscreenBox" Style="{StaticResource SettingSwitch}" IsChecked="{Binding QuietDuringFullscreen}" Margin="0,12,0,0" AutomationProperties.Name="Quiet during fullscreen"><StackPanel><TextBlock Text="Quiet during fullscreen" FontSize="12"/><TextBlock Text="No notifications while a game or app is fullscreen. They still go to the log." Foreground="{StaticResource Muted}" FontSize="10.5" TextWrapping="Wrap" Margin="0,3,0,0"/></StackPanel></CheckBox>
         </StackPanel>
       </Border>
 

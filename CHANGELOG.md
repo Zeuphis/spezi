@@ -2,6 +2,10 @@
 
 All notable changes to Spezi. The version is defined once in `Directory.Build.props`.
 
+## Unreleased
+
+- **Quiet during fullscreen (on by default):** while a fullscreen game or app is in front, Spezi shows no notifications. The message goes to the session log and the tray tooltip instead. Settings › Appearance › "Quiet during fullscreen" turns it off.
+
 ## 1.4.3
 
 - **Smoother clips under GPU load (for example while streaming with OBS):** frames are timestamped on an exact 60 fps grid instead of the moment their conversion finished, so GPU or encoder delays no longer cause uneven frame spacing. When capture falls a whole frame behind, the missed frames are skipped cleanly instead of shifting the timing.

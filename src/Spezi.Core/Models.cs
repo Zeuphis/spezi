@@ -69,6 +69,8 @@ public sealed class AppSettings
     public bool StartWithWindows { get; set; }
     public bool AutoReplayWhenPlaying { get; set; }
     public bool StatusToasts { get; set; } = true;
+    // Keep toasts out of fullscreen games and apps; the message goes to the log and tray tooltip.
+    public bool QuietDuringFullscreen { get; set; } = true;
     public bool CheckForUpdatesOnStartup { get; set; } = true;
     public bool AutoDeleteOldClips { get; set; }
     public int DeleteClipsOlderThanDays { get; set; } = 90;

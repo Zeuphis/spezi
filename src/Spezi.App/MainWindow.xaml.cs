@@ -113,7 +113,18 @@ public partial class MainWindow : Window
     public void Toast(string message, string? path = null)
     {
         var text = string.IsNullOrWhiteSpace(path) ? message : message + " " + path;
+        if (KeepQuiet(text)) return;
         ShowToast(toast => toast.ShowMessage(text, _controller.Settings));
+    }
+
+    // A fullscreen game or app in front: log the message and show it in the tray tooltip instead.
+    bool KeepQuiet(string message)
+    {
+        if (!_controller.Settings.QuietDuringFullscreen || !FullscreenDetector.IsFullscreenInFront())
+            return false;
+        AppLog.Info("Notification kept quiet (fullscreen app in front): " + message);
+        RefreshTray(message);
+        return true;
     }
 
     // The toast window can be closed behind our back (Alt+F4, shutdown, owner close).
@@ -161,6 +172,7 @@ public partial class MainWindow : Window
                 RefreshTray();
                 return;
             }
+            if (KeepQuiet(notice.Message)) return;
             ShowToast(toast => toast.ShowNotice(notice, _controller.Capture, _controller.Settings));
             RefreshTray();
         });
@@ -203,12 +215,13 @@ public partial class MainWindow : Window
         RefreshTray();
     }
 
-    void RefreshTray()
+    void RefreshTray(string? lastMessage = null)
     {
         var snapshot = _controller.Snapshot();
-        _tray.SetStatus(snapshot.SessionActive
+        var status = snapshot.SessionActive
             ? "Spezi · Recording"
-            : snapshot.ReplayActive ? "Spezi · Replay" : "Spezi");
+            : snapshot.ReplayActive ? "Spezi · Replay" : "Spezi";
+        _tray.SetStatus(string.IsNullOrWhiteSpace(lastMessage) ? status : status + " · " + lastMessage);
     }
 
     // In the tray with nothing capturing: return freed UI memory (thumbnails, visuals) to Windows once.

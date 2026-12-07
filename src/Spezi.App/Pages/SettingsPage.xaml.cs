@@ -23,7 +23,7 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
         _controller = controller;
         VersionText.Text = "Spezi v" + AppVersionText();
         _notifications = new(() => _controller.Settings, _controller.Save);
-        ToastBox.DataContext = ToastDurationText.DataContext = ToastDurationSlider.DataContext = UpdateCheckBox.DataContext = _notifications;
+        ToastBox.DataContext = QuietFullscreenBox.DataContext = ToastDurationText.DataContext = ToastDurationSlider.DataContext = UpdateCheckBox.DataContext = _notifications;
         Unloaded += (_, _) => HotkeyEditingChanged?.Invoke(false);
         Unloaded += (_, _) => { if (_gainSave?.IsEnabled == true) { _gainSave.Stop(); _controller.Save(); } };
         FpsBox.ItemsSource = new[] { "30", "60", "120" };

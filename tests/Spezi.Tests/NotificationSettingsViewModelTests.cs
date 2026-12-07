@@ -60,4 +60,15 @@ public class NotificationSettingsViewModelTests
 
     [Fact]
     public void DefaultsCheckForUpdates() => Assert.True(new AppSettings().CheckForUpdatesOnStartup);
+
+    [Fact]
+    public void QuietDuringFullscreenDefaultsOnAndWritesThrough()
+    {
+        Assert.True(new AppSettings().QuietDuringFullscreen);
+        var (vm, s, saves) = Make();
+        Assert.True(vm.QuietDuringFullscreen);
+        vm.QuietDuringFullscreen = false;
+        Assert.False(s.QuietDuringFullscreen);
+        Assert.Equal(1, saves());
+    }
 }
