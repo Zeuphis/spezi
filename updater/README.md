@@ -1,6 +1,6 @@
 # Spezi offline updater
 
-`Spezi-Updater.exe` contains the complete **1.1.1** application payload. It updates existing installed and portable copies without downloading anything.
+`Spezi-Updater.exe` contains the complete application payload of the version it was built for (`<Version>` in [Directory.Build.props](../Directory.Build.props); the updater's welcome page names it). It updates existing installed and portable copies without downloading anything.
 
 1. Finish any recording and choose **Exit** from the Spezi system tray menu. Closing the window alone leaves Spezi running.
 2. Run `Spezi-Updater.exe`.

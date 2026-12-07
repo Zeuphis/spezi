@@ -12,7 +12,7 @@
 - Existing settings, clips, thumbnails and recovery data are preserved. Uninstall removes a startup entry only if it belongs to this installation.
 - The installer includes the current self-contained `dist` payload, excluding source, test recordings, preferences and debug symbols. It does not create another dist folder.
 
-The current release is **1.1.1**. The installer and offline updater use the same published application payload. To update an existing installation or portable program folder, use `updater/Spezi-Updater.exe`; see [the updater instructions](../updater/README.md).
+The installer is always built for the version in `<Version>` of [Directory.Build.props](../Directory.Build.props) (the Setup window and Apps & features show it). The installer and offline updater use the same published application payload. To update an existing installation or portable program folder, use `updater/Spezi-Updater.exe`; see [the updater instructions](../updater/README.md).
 
 Spezi Setup is not signed with a custom code-signing certificate. `Spezi-Setup.exe.sha256` contains its SHA-256 checksum.
 
