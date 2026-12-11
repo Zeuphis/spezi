@@ -14,8 +14,14 @@ internal sealed class AudioEngine : IDisposable
     readonly AutoResetEvent _mixWake = new(false);
     readonly List<CaptureSlot> _slots = [];
     CaptureSlot[] _activeSlots = [];
-    readonly MMDeviceEnumerator _enumerator = new();
-    readonly DeviceNotifications _notifications;
+    // Device changes: the watcher debounces Windows notifications; Rebind swaps only the affected captures.
+    readonly object _rebindGate = new();
+    readonly Action _deviceHandler;
+    AppSettings? _settings;
+    AudioDeviceSelection? _selection;
+    Timer? _retryTimer;
+    int _rebindAttempt;
+    long _lastFaultTick;
     Thread? _mixThread;
     Thread? _applicationThread;
     CancellationTokenSource? _applicationStop;
@@ -36,8 +42,8 @@ internal sealed class AudioEngine : IDisposable
     const long PushToTalkRelease = 200 * TimeSpan.TicksPerMillisecond;
 
     public event Action<byte[], long>? PcmReady;
-    public event Action<string>? DeviceLost;
-    public event Action<string>? DefaultDeviceChanged;
+    // (message, isWarning): a device was switched or lost while recording.
+    public event Action<string, bool>? DeviceSwitched;
     public event Action<string>? ApplicationUnavailable;
     public IReadOnlyList<AudioLevel> Levels { get; private set; } = [];
 
@@ -55,10 +61,8 @@ internal sealed class AudioEngine : IDisposable
 
     public AudioEngine()
     {
-        _notifications = new DeviceNotifications(
-            id => { if (Volatile.Read(ref _activeSlots).Any(slot => slot.Id == id)) DeviceLost?.Invoke(id); },
-            id => { if (_running && !_applicationMode) DefaultDeviceChanged?.Invoke(id); });
-        _enumerator.RegisterEndpointNotificationCallback(_notifications);
+        _deviceHandler = OnDevicesChanged;
+        AudioDeviceWatcher.Instance.Subscribe(_deviceHandler);
     }
 
     public static IReadOnlyList<AudioDeviceEntry> ListDevices()
@@ -122,26 +126,10 @@ internal sealed class AudioEngine : IDisposable
             _mixThread.Start();
             return;
         }
-        var devices = ListDevices();
-        if (settings.CaptureSystemAudio != false && settings.AudioMode == AudioCaptureMode.System)
-        {
-            var outputs = settings.OutputDeviceIds.Count == 0
-                ? devices.Where(d => !d.IsMicrophone && d.IsDefault).ToList()
-                : devices.Where(d => !d.IsMicrophone && settings.OutputDeviceIds.Contains(d.Id)).ToList();
-            if (outputs.Count == 0)
-                outputs = devices.Where(d => !d.IsMicrophone && d.IsDefault).ToList();
-
-            foreach (var output in outputs.GroupBy(d => d.Id).Select(g => g.First()))
-                AddSlot(output, false, settings.GainFor(output.Id));
-        }
-
-        if (settings.RecordMicrophone)
-        {
-            var mic = devices.FirstOrDefault(d => d.IsMicrophone && d.Id == settings.MicrophoneId)
-                      ?? devices.FirstOrDefault(d => d.IsMicrophone && d.IsDefault);
-            if (mic != null)
-                AddSlot(mic, true, settings.GainFor(mic.Id));
-        }
+        _settings = settings;
+        _selection = AudioDeviceSelection.From(settings);
+        foreach (var wanted in AudioDeviceResolver.Resolve(ListDevices(), _selection))
+            AddSlot(wanted.Entry, wanted.Microphone, settings.GainFor(wanted.Entry.Id));
 
         foreach (var slot in _slots) slot.Mono = settings.MicrophoneMono;
         if (settings.RecordMicrophone && !_slots.Any(s => s.Microphone))
@@ -213,13 +201,14 @@ internal sealed class AudioEngine : IDisposable
             ThreadPool.QueueUserWorkItem(_ => removed.Dispose());
     }
 
-    void AddSlot(AudioDeviceEntry entry, bool microphone, double gain)
+    bool AddSlot(AudioDeviceEntry entry, bool microphone, double gain)
     {
         MMDevice? device = null;
         IWaveIn? capture = null;
         try
         {
-            device = _enumerator.GetDevice(entry.Id);
+            // A short-lived enumerator: Windows device objects must not be shared with the UI thread's apartment.
+            using (var enumerator = new MMDeviceEnumerator()) device = enumerator.GetDevice(entry.Id);
             capture = microphone ? new WasapiCapture(device) : new WasapiLoopbackCapture(device);
             var slot = new CaptureSlot(entry.Id, entry.Name, microphone, gain, capture.WaveFormat);
             capture.DataAvailable += (_, args) =>
@@ -230,11 +219,11 @@ internal sealed class AudioEngine : IDisposable
             };
             capture.RecordingStopped += (_, args) =>
             {
-                if (args.Exception != null)
-                {
-                    AppLog.Error("Audio device stopped: " + entry.Name, args.Exception);
-                    DeviceLost?.Invoke(entry.Id);
-                }
+                // AUDCLNT_E_DEVICE_INVALIDATED (unplugged, disabled, format changed) ends the stream with an exception.
+                if (args.Exception == null || slot.IsDisposed) return;
+                slot.Faulted = true;
+                AppLog.Error("Audio device stopped: " + entry.Name, args.Exception);
+                ScheduleRebind();
             };
             capture.StartRecording();
             slot.Capture = capture;
@@ -245,13 +234,89 @@ internal sealed class AudioEngine : IDisposable
                 _slots.Add(slot);
                 Volatile.Write(ref _activeSlots, _slots.ToArray());
             }
+            return true;
         }
         catch (Exception ex)
         {
             capture?.Dispose();
             device?.Dispose();
             AppLog.Error("Audio device could not be opened: " + entry.Name, ex);
-            DeviceLost?.Invoke(entry.Id);
+            return false;
+        }
+    }
+
+    // Debounced device notification: the worker (timer pool thread) re-evaluates the devices once.
+    void OnDevicesChanged()
+    {
+        if (!_running || _silenceOnly) return;
+        _rebindAttempt = 0;
+        Rebind();
+    }
+
+    // Retry after a failed rebind or a broken stream, with bounded backoff (see RebindBackoff).
+    void ScheduleRebind()
+    {
+        lock (_rebindGate)
+        {
+            if (!_running) return;
+            var now = Environment.TickCount64;
+            if (now - _lastFaultTick > 60_000) _rebindAttempt = 0;
+            _lastFaultTick = now;
+            _rebindAttempt++;
+            if (RebindBackoff.Delay(_rebindAttempt) is not { } delay)
+            {
+                AppLog.Info("Audio devices: giving up after repeated failures; waiting for the next device change.");
+                return;
+            }
+            _retryTimer ??= new Timer(_ => { if (_running) Rebind(); }, null, Timeout.Infinite, Timeout.Infinite);
+            _retryTimer.Change(delay, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    void Rebind()
+    {
+        lock (_rebindGate)
+        {
+            if (!_running || _silenceOnly || _selection == null || _settings == null) return;
+            IReadOnlyList<AudioDeviceEntry> devices;
+            try { devices = ListDevices(); }
+            catch (Exception ex)
+            {
+                AppLog.Error("Audio devices could not be listed.", ex);
+                ScheduleRebind();
+                return;
+            }
+
+            CaptureSlot[] current;
+            lock (_gate) current = _slots.Where(s => !s.Id.StartsWith("app:", StringComparison.Ordinal)).ToArray();
+            var (add, remove) = AudioDeviceResolver.Diff(current.Select(s => (s.Id, s.Faulted)), AudioDeviceResolver.Resolve(devices, _selection));
+            if (add.Count == 0 && remove.Count == 0) return;
+
+            // Remove first, then open the replacement. The mix keeps running: a slot without data contributes
+            // silence, and new data is placed by its media-clock timestamp, so the timeline stays continuous.
+            var removedNames = current.Where(s => remove.Contains(s.Id)).Select(s => (s.Name, s.Microphone)).ToList();
+            foreach (var id in remove) RemoveDevice(id);
+            var failed = false;
+            var switched = new List<string>();
+            foreach (var wanted in add)
+            {
+                if (AddSlot(wanted.Entry, wanted.Microphone, _settings.GainFor(wanted.Entry.Id)))
+                {
+                    AppLog.Info(wanted.Microphone ? $"Microphone -> {wanted.Entry.Name}" : $"Audio device changed: output -> {wanted.Entry.Name}");
+                    switched.Add(wanted.Entry.Name);
+                }
+                else failed = true;
+            }
+
+            if (switched.Count > 0)
+                DeviceSwitched?.Invoke($"Audio device switched to {string.Join(", ", switched)}.", false);
+            else if (removedNames.Count > 0)
+            {
+                var names = string.Join(", ", removedNames.Select(n => n.Name).Distinct());
+                AppLog.Info($"Audio device removed: {names}; recording continues without it until a device is available.");
+                DeviceSwitched?.Invoke($"The audio device “{names}” is no longer available. Recording will continue without it.", true);
+            }
+            if (failed) ScheduleRebind();
         }
     }
 
@@ -432,6 +497,11 @@ internal sealed class AudioEngine : IDisposable
         _applicationStop = null;
         _applicationGains = null;
         _running = false;
+        lock (_rebindGate)  // waits for a rebind in flight, so no slot is added after the teardown below
+        {
+            _retryTimer?.Dispose();
+            _retryTimer = null;
+        }
         _mixWake.Set();
         _mixThread?.Join(TimeSpan.FromSeconds(1));
         _mixThread = null;
@@ -450,8 +520,7 @@ internal sealed class AudioEngine : IDisposable
     public void Dispose()
     {
         Stop();
-        try { _enumerator.UnregisterEndpointNotificationCallback(_notifications); } catch { /* already gone */ }
-        _enumerator.Dispose();
+        AudioDeviceWatcher.Instance.Unsubscribe(_deviceHandler);
         _mixWake.Dispose();
     }
 
@@ -639,6 +708,8 @@ internal sealed class AudioEngine : IDisposable
         }
 
         volatile bool _disposed;
+        public volatile bool Faulted;
+        public bool IsDisposed => _disposed;
 
         public void Dispose()
         {
@@ -649,27 +720,5 @@ internal sealed class AudioEngine : IDisposable
             Capture?.Dispose();
             Device?.Dispose();
         }
-    }
-
-    sealed class DeviceNotifications : IMMNotificationClient
-    {
-        readonly Action<string> _lost;
-        readonly Action<string> _defaultChanged;
-        public DeviceNotifications(Action<string> lost, Action<string> defaultChanged)
-        {
-            _lost = lost;
-            _defaultChanged = defaultChanged;
-        }
-
-        public void OnDeviceStateChanged(string deviceId, DeviceState newState)
-        {
-            if (newState != DeviceState.Active)
-                _lost(deviceId);
-        }
-
-        public void OnDeviceAdded(string deviceId) { }
-        public void OnDeviceRemoved(string deviceId) => _lost(deviceId);
-        public void OnDefaultDeviceChanged(DataFlow flow, Role role, string defaultDeviceId) => _defaultChanged(defaultDeviceId);
-        public void OnPropertyValueChanged(string deviceId, PropertyKey key) { }
     }
 }

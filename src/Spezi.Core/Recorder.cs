@@ -36,11 +36,13 @@ public sealed partial class Recorder : IDisposable
     double _captureFps;
     double _encodedFps;
     bool _diskWarned;
-    string? _lostAudioName;
+    readonly Action _deviceChanged;
     string? _replayGameTitle;
     long _gameLastSeen;
 
     public event EventHandler<RecorderNotice>? Notice;
+    // Windows audio devices changed (debounced, raised on a pool thread): device lists in the UI are stale.
+    public event Action? AudioDevicesChanged;
 
     public Recorder() : this(null) { }
 
@@ -50,8 +52,9 @@ public sealed partial class Recorder : IDisposable
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Spezi", "sessions");
         MfBootstrap.Ensure();
         _audio.PcmReady += OnPcm;
-        _audio.DeviceLost += OnDeviceLost;
-        _audio.DefaultDeviceChanged += OnDefaultDeviceChanged;
+        _audio.DeviceSwitched += (message, warning) => Raise(warning ? NoticeKind.AudioDeviceLost : NoticeKind.Information, message);
+        _deviceChanged = () => AudioDevicesChanged?.Invoke();
+        AudioDeviceWatcher.Instance.Subscribe(_deviceChanged);
         _audio.ApplicationUnavailable += name => Raise(NoticeKind.AudioDeviceLost, $"Audio from “{name}” could not be started. Spezi will retry.");
     }
 
@@ -511,21 +514,6 @@ public sealed partial class Recorder : IDisposable
         }
     }
 
-    void OnDeviceLost(string deviceId)
-    {
-        var name = _audio.Levels.FirstOrDefault(l => l.DeviceId == deviceId)?.Name ?? "Audio device";
-        if (_lostAudioName == name)
-            return;
-        _lostAudioName = name;
-        _audio.RemoveDevice(deviceId);
-        Raise(NoticeKind.AudioDeviceLost, $"The audio device “{name}” is no longer available. Recording will continue without it.");
-    }
-
-    void OnDefaultDeviceChanged(string deviceId)
-    {
-        Raise(NoticeKind.AudioDeviceLost, "The default audio device changed. The current recording will keep its selected devices.");
-    }
-
     void OnSourceClosed()
     {
         Raise(NoticeKind.CaptureSourceLost, "The capture source is no longer available. The window was closed or the display was disconnected.");
@@ -611,6 +599,7 @@ public sealed partial class Recorder : IDisposable
         }
         catch { /* shutting down */ }
         StopPipeline();
+        AudioDeviceWatcher.Instance.Unsubscribe(_deviceChanged);
         _audio.Dispose();
     }
 }
