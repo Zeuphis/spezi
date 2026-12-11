@@ -25,6 +25,8 @@ public sealed class AppController : IDisposable
     public event Action<RecorderNotice>? Notice;
     public event Action? StateChanged;
     public event Action? LibraryChanged;
+    // Windows audio devices changed (pool thread): lists built from AudioDevices() are stale.
+    public event Action? AudioDevicesChanged;
 
     public AppController() : this(SettingsStore.Load(), true)
     {
@@ -42,6 +44,7 @@ public sealed class AppController : IDisposable
         if (applyStartupRegistration)
             StartupRegistration.Apply(Settings.StartWithWindows);
         _recorder.Notice += (_, notice) => Notice?.Invoke(notice);
+        _recorder.AudioDevicesChanged += () => AudioDevicesChanged?.Invoke();
         _watch = new DispatcherTimerShim(TimeSpan.FromSeconds(2), WatchGame);
         // Foreground changes arrive as out-of-context WinEvents on this (UI) thread's message loop:
         // no polling and no extra thread. The timer remains only as a slow fallback.

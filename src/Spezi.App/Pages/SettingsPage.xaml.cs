@@ -34,6 +34,8 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
             if (IsVisible) Reload();
             UpdateLevels();
         };
+        Loaded += (_, _) => _controller.AudioDevicesChanged += OnAudioDevicesChanged;
+        Unloaded += (_, _) => _controller.AudioDevicesChanged -= OnAudioDevicesChanged;
         Loaded += (_, _) => { _host = Window.GetWindow(this); if (_host != null) _host.StateChanged += HostStateChanged; UpdateLevels(); };
         Unloaded += (_, _) => { if (_host != null) _host.StateChanged -= HostStateChanged; _host = null; UpdateLevels(); };
     }
@@ -276,6 +278,14 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
             AdvancedOptions.IsExpanded = true;
         }
     }
+
+    // Headset plugged in, default output changed, device disabled: refresh the lists while the page is shown.
+    void OnAudioDevicesChanged() => Dispatcher.BeginInvoke(() =>
+    {
+        if (!IsVisible) return;  // the next Reload rebuilds the lists anyway
+        BuildAudio();
+        if (_audioExpanded) BuildApplications();
+    });
 
     async void BuildAudio()
     {
