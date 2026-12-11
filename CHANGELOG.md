@@ -4,6 +4,9 @@ All notable changes to Spezi. The version is defined once in `Directory.Build.pr
 
 ## Unreleased
 
+- **Audio devices follow Windows:** changing the default output or microphone, unplugging or replugging a headset, or disabling and enabling a device now switches Spezi to the right device automatically, with no restart. Only the affected capture is rebuilt; the replay buffer, the video and per-app capture keep running, and the gap is silence on a continuous timeline. If a device you chose disappears, Spezi falls back to the default and switches back as soon as it returns. A capture that breaks (for example an invalidated device) is retried with a growing delay (1 to 30 s).
+- Each switch is logged (`Audio device changed: output -> …`, `Microphone -> …`) and shown as a calm toast, which respects "Quiet during fullscreen". The Settings device lists refresh live. Windows only notifies Spezi on a change: nothing polls.
+
 ## 1.5.0 (2026-12-07)
 
 - **Quiet during fullscreen (on by default):** while a fullscreen game or app is in front, Spezi shows no notifications. The message goes to the session log and the tray tooltip instead. Settings › Appearance › "Quiet during fullscreen" turns it off.
