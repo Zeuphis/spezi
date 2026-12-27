@@ -190,12 +190,12 @@ public sealed class MultiTrackFileTests : IDisposable
         return result;
     }
 
-    sealed record Media(EncodedPacket[] Video, EncodedPacket[] Audio, IMFMediaType VideoType, IMFMediaType AudioType) : IDisposable
+    internal sealed record Media(EncodedPacket[] Video, EncodedPacket[] Audio, IMFMediaType VideoType, IMFMediaType AudioType) : IDisposable
     {
         public void Dispose() { VideoType.Dispose(); AudioType.Dispose(); }
     }
 
-    static Media Encode(int seconds)
+    internal static Media Encode(int seconds)
     {
         const int width = 640, height = 360, fps = 30;
         var video = new List<EncodedPacket>();
