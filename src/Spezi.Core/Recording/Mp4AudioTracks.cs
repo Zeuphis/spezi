@@ -33,8 +33,8 @@ internal static class Mp4AudioTracks
             using var presentation = source.CreatePresentationDescriptor();
             return audio.OrderBy(index =>
             {
-                using var stream = presentation.GetStreamDescriptorByIndex(index, out _);
-                return stream.StreamIdentifier;
+                presentation.GetStreamDescriptorByIndex(index, out _, out var stream);
+                using (stream) return stream.StreamIdentifier;
             }).ToList();
         }
         catch (Exception ex)
