@@ -38,8 +38,8 @@ public sealed partial class Recorder
             foreach (var packet in audio)
                 if (audioStreams.TryGetValue(packet.Track, out var audioStream))
                     merged.Add((packet, audioStream));
-            // Ties go in stream order: tracks share timestamps, and the first samples decide the
-            // track order that players see. The full mix has to stay the first audio track.
+            // Ties go in stream order: tracks share timestamps, and a stable
+            // order keeps the interleaving identical for every clip.
             merged.Sort((a, b) => a.Packet.Timestamp != b.Packet.Timestamp
                 ? a.Packet.Timestamp.CompareTo(b.Packet.Timestamp) : a.Stream.CompareTo(b.Stream));
             var last = new long[8];
@@ -59,6 +59,7 @@ public sealed partial class Recorder
         {
             writer.Dispose();
         }
+        if (audio.Any(p => p.Track > 0)) Mp4AudioTracks.MarkFirstAsDefault(path);
     }
 
     // One log line per saved clip. "dropped" counts missing frame slots between

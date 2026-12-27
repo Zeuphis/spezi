@@ -307,9 +307,15 @@ internal sealed class SegmentedSession : IDisposable
     }
 
     // One video track plus every audio track of AudioTrackLayout, with room to spare.
-    const int MaxStreams = 8;
+    internal const int MaxStreams = 8;
 
     public static void Remux(IReadOnlyList<string> parts, string destination)
+    {
+        Join(parts, destination);
+        Mp4AudioTracks.MarkFirstAsDefault(destination);
+    }
+
+    static void Join(IReadOnlyList<string> parts, string destination)
     {
         if (parts.Count == 0)
             throw new InvalidOperationException("No recording segments found.");
@@ -344,7 +350,7 @@ internal sealed class SegmentedSession : IDisposable
                 if (!ReferenceEquals(reader, readers[0]))
                     readers.Add(reader);
                 map.Clear();
-                var ordinals = new Dictionary<Guid, int>();
+                var audioOrder = Mp4AudioTracks.ReaderIndexes(reader);
                 for (var index = 0; index < MaxStreams; index++)
                 {
                     IMFMediaType native;
@@ -353,8 +359,7 @@ internal sealed class SegmentedSession : IDisposable
                     using (native)
                     {
                         native.GetGUID(MediaTypeAttributeKeys.MajorType, out var major).CheckError();
-                        var ordinal = ordinals.GetValueOrDefault(major);
-                        ordinals[major] = ordinal + 1;
+                        var ordinal = Math.Max(0, audioOrder.IndexOf(index));
                         if (targetStreams.TryGetValue((major, ordinal), out var target))
                             map[index] = target;
                     }
@@ -487,13 +492,14 @@ internal sealed class SegmentedSession : IDisposable
                 else
                     native.Dispose();
             }
-            // Keep video first, matching the segment writer. Source readers may list audio first.
-            foreach (var entry in streams.OrderBy(s => s.Major == MediaTypeGuids.Video ? 0 : 1))
+            // Keep video first, matching the segment writer. Source readers list the tracks in a different order.
+            var audioOrder = Mp4AudioTracks.ReaderIndexes(reader);
+            foreach (var entry in streams.OrderBy(s => s.Major == MediaTypeGuids.Video ? -1 : audioOrder.IndexOf(s.Index)))
             {
                 var stream = writer.AddStream(entry.Type);
                 writer.SetInputMediaType(stream, entry.Type, null!);
                 map[entry.Index] = stream;
-                targets[(entry.Major, targets.Keys.Count(k => k.Major == entry.Major))] = stream;
+                targets[(entry.Major, Math.Max(0, audioOrder.IndexOf(entry.Index)))] = stream;
                 AppLog.Info($"Remux stream mapping source={entry.Index}, target={stream}, major={entry.Major}");
             }
         }

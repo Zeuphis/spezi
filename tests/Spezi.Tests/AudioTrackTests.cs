@@ -53,8 +53,7 @@ public sealed class MultiTrackFileTests : IDisposable
         using var media = Encode(seconds: 3);
         var path = Path.Combine(_folder, "clip.mp4");
         Recorder.WritePackets(path, media.VideoType, media.AudioType, media.Video, media.Audio);
-        Exception? clip = Record.Exception(() => AssertTracks(path, media, media.Audio.Length / TrackCount - 2));
-        Assert.Null(clip);
+        AssertTracks(path, media, media.Audio.Length / TrackCount - 2);
         Assert.True(MediaInspector.Probe(path).HasVideo);
     }
 
@@ -91,10 +90,16 @@ public sealed class MultiTrackFileTests : IDisposable
         Assert.Equal(TrackCount, streams.Count);
         var own = Enumerable.Range(0, TrackCount).Select(track => media.Audio.Where(p => p.Track == track).Select(p => Convert.ToHexString(p.Data)).ToHashSet()).ToArray();
         int Identify(List<string> packets) => Enumerable.Range(0, TrackCount).MaxBy(track => packets.Count(own[track].Contains));
-        var reader = string.Join(",", streams.Select(Identify));
-        var file = string.Join(",", Mp4AudioTracks(path).Select(t => $"{Identify(t.Packets)}"));
-        var info = string.Join(" ", Mp4AudioTracks(path).Select(t => $"id{t.Id}/flags{t.Flags}/grp{t.Group}"));
-        Assert.True(file == "0,1,2,3", $"DIAG Expected file order 0,1,2,3; file={file} reader={reader} default={DefaultSelection(path)} {info}");
+        var tracks = Mp4Tracks(path);
+        var actual = $"file={string.Join(",", tracks.Select(t => Identify(t.Packets)))} reader={string.Join(",", streams.Select(Identify))}"
+            + $" flags={string.Join(",", tracks.Select(t => t.Flags))} group={string.Join(",", tracks.Select(t => t.Group))}";
+        // Players and editors see the full mix first, and it is the only track enabled by default.
+        Assert.True(actual == "file=0,1,2,3 reader=0,1,2,3 flags=3,2,2,2 group=1,1,1,1", "DIAG " + actual);
+        Assert.True(DefaultTracks(path) == "0", "DIAG Windows default selection: " + DefaultTracks(path));
+        // The Discord export takes the full mix.
+        var exported = ClipExport.ReadAudio(path, out var type, out _);
+        type?.Dispose();
+        Assert.Equal(0, Identify(exported.Select(p => Convert.ToHexString(p.Data)).ToList()));
         for (var track = 0; track < TrackCount; track++)
         {
             Assert.InRange(streams[track].Count, minimumPackets, int.MaxValue);
@@ -106,21 +111,16 @@ public sealed class MultiTrackFileTests : IDisposable
         }
     }
 
-    static string DefaultSelection(string path)
+    // Tracks (in file order) that Windows selects when a player opens the file without a choice.
+    static string DefaultTracks(string path)
     {
         using var reader = MediaFactory.MFCreateSourceReaderFromURL(path, null!);
-        var result = "";
-        for (var index = 0; index < 5; index++)
-        {
-            using var type = reader.GetNativeMediaType(index, 0);
-            type.GetGUID(MediaTypeAttributeKeys.MajorType, out var major);
-            result += (major == MediaTypeGuids.Video ? "V" : "A") + (reader.GetStreamSelection(index) ? "+" : "-");
-        }
-        return result;
+        return string.Join(",", Mp4AudioTracks.ReaderIndexes(reader)
+            .Select((index, track) => (Selected: (bool)reader.GetStreamSelection(index), track)).Where(t => t.Selected).Select(t => t.track));
     }
 
     // Audio tracks in the order they are stored in the MP4 itself, which is what players and editors show.
-    static List<(int Id, int Flags, int Group, List<string> Packets)> Mp4AudioTracks(string path)
+    static List<(int Id, int Flags, int Group, List<string> Packets)> Mp4Tracks(string path)
     {
         var data = File.ReadAllBytes(path);
         uint U32(int at) => System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(at));
@@ -169,15 +169,8 @@ public sealed class MultiTrackFileTests : IDisposable
     {
         var result = new List<List<string>>();
         using var reader = MediaFactory.MFCreateSourceReaderFromURL(path, null!);
-        for (var index = 0; index < 8; index++)
+        foreach (var index in Mp4AudioTracks.ReaderIndexes(reader))
         {
-            IMFMediaType native;
-            try { native = reader.GetNativeMediaType(index, 0); } catch { break; }
-            using (native)
-            {
-                native.GetGUID(MediaTypeAttributeKeys.MajorType, out var major);
-                if (major != MediaTypeGuids.Audio) continue;
-            }
             reader.SetStreamSelection((int)SourceReaderIndex.AllStreams, false);
             reader.SetStreamSelection(index, true);
             reader.SetCurrentPosition(0);
