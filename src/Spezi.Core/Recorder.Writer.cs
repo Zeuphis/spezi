@@ -19,22 +19,25 @@ public sealed partial class Recorder
         {
             var videoStream = writer.AddStream(videoType);
             writer.SetInputMediaType(videoStream, videoType, null!);
-            var audioStream = -1;
-            if (audioType != null && audio.Length > 0)
+            // Track order in the file follows the track index, so the full mix is always the first audio track.
+            var audioStreams = new Dictionary<int, int>();
+            if (audioType != null)
             {
-                audioStream = writer.AddStream(audioType);
-                writer.SetInputMediaType(audioStream, audioType, null!);
+                foreach (var track in audio.Select(p => p.Track).Distinct().Order())
+                {
+                    var stream = writer.AddStream(audioType);
+                    writer.SetInputMediaType(stream, audioType, null!);
+                    audioStreams[track] = stream;
+                }
             }
             writer.BeginWriting();
             var origin = video[0].Timestamp;
             var merged = new List<(EncodedPacket Packet, int Stream)>(video.Length + audio.Length);
             foreach (var packet in video)
                 merged.Add((packet, videoStream));
-            if (audioStream >= 0)
-            {
-                foreach (var packet in audio)
+            foreach (var packet in audio)
+                if (audioStreams.TryGetValue(packet.Track, out var audioStream))
                     merged.Add((packet, audioStream));
-            }
             merged.Sort((a, b) => a.Packet.Timestamp.CompareTo(b.Packet.Timestamp));
             var last = new long[8];
             for (var i = 0; i < last.Length; i++)

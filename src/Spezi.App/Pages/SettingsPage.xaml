@@ -231,6 +231,10 @@
             </CheckBox>
             <TextBox x:Name="PushToTalkKeyBox" Grid.Column="1" IsReadOnly="True" Margin="12,0,0,0" VerticalAlignment="Center" PreviewKeyDown="CapturePushToTalkKey" PreviewMouseDown="CapturePushToTalkButton" FontSize="10.5" FontWeight="SemiBold" TextAlignment="Center" Padding="6,9" AutomationProperties.Name="Push to talk key"/>
           </Grid>
+          <Border Height="1" Background="{StaticResource Line}" Margin="0,10,0,10"/>
+          <CheckBox x:Name="SeparateTracksBox" Style="{StaticResource SettingSwitch}" Checked="SeparateTracksChanged" Unchecked="SeparateTracksChanged" AutomationProperties.Name="Separate audio tracks">
+            <StackPanel><TextBlock Text="Separate audio tracks" FontSize="13" FontWeight="SemiBold"/><TextBlock x:Name="SeparateTracksText" Style="{StaticResource SettingLabel}" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
+          </CheckBox>
         </StackPanel>
       </Border>
 

@@ -17,7 +17,8 @@ public sealed partial class Recorder : IDisposable
     GraphicsDevice? _graphics;
     ColorConverter? _converter;
     H264Encoder? _videoEncoder;
-    AacEncoder? _audioEncoder;
+    // One encoder per audio track; index 0 is the full mix.
+    AacEncoder[] _audioEncoders = [];
     FramePump? _pump;
     SegmentedSession? _session;
     Task<string?>? _sessionStopTask;
@@ -127,7 +128,7 @@ public sealed partial class Recorder : IDisposable
                 throw new InvalidOperationException("Replay is not active.");
             (video, audio, buffered) = _replay.Snapshot();
             videoType = CloneType(_videoEncoder?.OutputType);
-            audioType = CloneType(_audioEncoder?.OutputType);
+            audioType = CloneType(_audioEncoders.FirstOrDefault()?.OutputType);
             stats = _frameStats;
             audibleAt = _audio.LastAudibleAt;
             expectsAudio = _audio.ExpectsAudio;
@@ -184,9 +185,9 @@ public sealed partial class Recorder : IDisposable
             var folder = Path.Combine(_sessionRoot,
                 DateTime.Now.ToString("yyyyMMdd_HHmmss_fff") + "_" + Guid.NewGuid().ToString("N"));
             var recentGame = _replayEnabled && (_clock?.Now() ?? 0) - _gameLastSeen <= request.ReplayDuration.Ticks ? _replayGameTitle : null;
-            _session = new SegmentedSession(folder, request.GameTitle ?? recentGame);
+            _session = new SegmentedSession(folder, request.GameTitle ?? recentGame, Math.Max(1, _audioEncoders.Length));
             if (_videoEncoder?.OutputType != null)
-                _session.SetTypes(_videoEncoder.OutputType, _audioEncoder?.OutputType);
+                _session.SetTypes(_videoEncoder.OutputType, _audioEncoders.FirstOrDefault()?.OutputType);
             _sessionEnabled = true;
             _sessionStart = _clock?.Now() ?? 0;
             _videoEncoder?.RequestKeyframe();
@@ -363,7 +364,7 @@ public sealed partial class Recorder : IDisposable
                     // Also true when the pipeline runs but creating the session failed: nobody would stop it.
                     halfStarted = _pipeline
                         ? !_replayEnabled && !_sessionEnabled && !_audioTest
-                        : _graphics != null || _videoEncoder != null || _audioEncoder != null || _pump != null;
+                        : _graphics != null || _videoEncoder != null || _audioEncoders.Length > 0 || _pump != null;
                     throw;
                 }
             }
@@ -403,9 +404,14 @@ public sealed partial class Recorder : IDisposable
         _converter = new ColorConverter(_graphics.Device, _graphics.Context);
         _videoEncoder = new H264Encoder();
         _videoEncoder.Packet += OnVideoPacket;
-        _audioEncoder = new AacEncoder();
-        _audioEncoder.Packet += OnAudioPacket;
-        _audioEncoder.Start();
+        var tracks = AudioTrackLayout.Resolve(request.Settings);
+        _audioEncoders = tracks.Select((_, track) => new AacEncoder(track)).ToArray();
+        foreach (var encoder in _audioEncoders)
+        {
+            encoder.Packet += OnAudioPacket;
+            encoder.Start();
+        }
+        AppLog.Info("Audio tracks: " + string.Join(", ", tracks));
         _videoEncoder.Start(
             _graphics.Device,
             request.Settings.Width,
@@ -414,7 +420,7 @@ public sealed partial class Recorder : IDisposable
             request.Settings.VideoBitrateKbps,
             request.Settings.AllowSoftwareEncoder,
             _graphics.VendorId);
-        _session?.SetTypes(_videoEncoder.OutputType!, _audioEncoder.OutputType);
+        _session?.SetTypes(_videoEncoder.OutputType!, _audioEncoders[0].OutputType);
         var isolate = Environment.GetEnvironmentVariable("SPEZI_ISOLATE") ?? "all";
         AppLog.Info("Isolate=" + isolate);
         if (isolate is "all" or "audio")
@@ -434,7 +440,7 @@ public sealed partial class Recorder : IDisposable
     {
         FramePump? pump;
         H264Encoder? video;
-        AacEncoder? audioEncoder;
+        AacEncoder[] audioEncoders;
         ColorConverter? converter;
         GraphicsDevice? graphics;
         FrameStats? stats;
@@ -442,14 +448,14 @@ public sealed partial class Recorder : IDisposable
         {
             pump = _pump;
             video = _videoEncoder;
-            audioEncoder = _audioEncoder;
+            audioEncoders = _audioEncoders;
             converter = _converter;
             graphics = _graphics;
             stats = _frameStats;
             _pump = null;
             _frameStats = null;
             _videoEncoder = null;
-            _audioEncoder = null;
+            _audioEncoders = [];
             _converter = null;
             _graphics = null;
             _pipeline = false;
@@ -464,8 +470,11 @@ public sealed partial class Recorder : IDisposable
             var totals = stats.Totals;
             AppLog.Info($"Capture stats: encoder dropped {video.DroppedFrames} frames, {totals.Duplicated} duplicated, {totals.Late} late.");
         }
-        try { audioEncoder?.DrainAndStop(); } catch (Exception ex) { AppLog.Error("Audio encoder drain failed.", ex); }
-        try { audioEncoder?.Dispose(); } catch (Exception ex) { AppLog.Error("Audio encoder dispose failed.", ex); }
+        foreach (var audioEncoder in audioEncoders)
+        {
+            try { audioEncoder.DrainAndStop(); } catch (Exception ex) { AppLog.Error("Audio encoder drain failed.", ex); }
+            try { audioEncoder.Dispose(); } catch (Exception ex) { AppLog.Error("Audio encoder dispose failed.", ex); }
+        }
         try { converter?.Dispose(); } catch (Exception ex) { AppLog.Error("Color converter dispose failed.", ex); }
         try { graphics?.Dispose(); } catch (Exception ex) { AppLog.Error("Graphics dispose failed.", ex); }
         video?.Dispose();
@@ -500,7 +509,7 @@ public sealed partial class Recorder : IDisposable
             try
             {
                 if (packet.IsKeyframe && _videoEncoder?.OutputType is { } currentVideoType)
-                    session.SetTypes(currentVideoType, _audioEncoder?.OutputType);
+                    session.SetTypes(currentVideoType, _audioEncoders.FirstOrDefault()?.OutputType);
                 session.Write(packet);
                 if (directory != null && packet.IsKeyframe)
                     EnsureSessionDisk(directory, starting: false);
@@ -535,13 +544,15 @@ public sealed partial class Recorder : IDisposable
 
     static readonly bool SkipEncode = Environment.GetEnvironmentVariable("SPEZI_SKIP_ENCODE") == "1";
 
-    void OnPcm(byte[] pcm, long timestamp)
+    void OnPcm(int track, byte[] pcm, long timestamp)
     {
         try
         {
             if (SkipEncode)
                 return;
-            _audioEncoder?.WritePcm16(pcm, timestamp);
+            var encoders = _audioEncoders;
+            if (track < encoders.Length)
+                encoders[track].WritePcm16(pcm, timestamp);
         }
         catch (Exception ex)
         {

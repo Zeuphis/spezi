@@ -41,7 +41,11 @@ internal sealed class AudioEngine : IDisposable
     // The mix runs about 100 ms behind capture, so keep the mic open a little after release.
     const long PushToTalkRelease = 200 * TimeSpan.TicksPerMillisecond;
 
-    public event Action<byte[], long>? PcmReady;
+    AudioTrackKind[] _tracks = AudioTrackLayout.MixOnly;
+
+    // (track index, 16-bit stereo PCM, timestamp). Every track is raised for every block, silent or not.
+    // The buffer is reused for the next block.
+    public event Action<int, byte[], long>? PcmReady;
     // (message, isWarning): a device was switched or lost while recording.
     public event Action<string, bool>? DeviceSwitched;
     public event Action<string>? ApplicationUnavailable;
@@ -107,6 +111,7 @@ internal sealed class AudioEngine : IDisposable
         if (settings.CaptureSystemAudio != false && settings.AudioMode == AudioCaptureMode.Applications && !ProcessLoopbackCapture.IsSupported)
             throw new NotSupportedException("App audio requires Windows 11 or Windows build 20348 or later. Use all system audio on this PC.");
         _clock = clock;
+        _tracks = AudioTrackLayout.Resolve(settings);
         _applicationMode = settings.AudioMode == AudioCaptureMode.Applications;
         _pushToTalkKey = PushToTalkKeyOf(settings);
         _pushToTalkUntil = long.MinValue;
@@ -210,7 +215,8 @@ internal sealed class AudioEngine : IDisposable
             // A short-lived enumerator: Windows device objects must not be shared with the UI thread's apartment.
             using (var enumerator = new MMDeviceEnumerator()) device = enumerator.GetDevice(entry.Id);
             capture = microphone ? new WasapiCapture(device) : new WasapiLoopbackCapture(device);
-            var slot = new CaptureSlot(entry.Id, entry.Name, microphone, gain, capture.WaveFormat);
+            var slot = new CaptureSlot(entry.Id, entry.Name, microphone, gain, capture.WaveFormat)
+                { Track = AudioTrackLayout.IndexFor(_tracks, microphone, entry.Id) };
             capture.DataAvailable += (_, args) =>
             {
                 var stamp = _clock?.Now() ?? 0;
@@ -378,7 +384,8 @@ internal sealed class AudioEngine : IDisposable
     bool AddApplicationSlot(ApplicationAudioCatalog.AudioProcessTarget target, double gain, MediaClock clock, CancellationToken cancellation)
     {
         var capture = new ProcessLoopbackCapture(target.Id, clock);
-        var slot = new CaptureSlot(target.SlotId, target.Name, false, gain, capture.WaveFormat, target.SourceId) { Capture = capture };
+        var slot = new CaptureSlot(target.SlotId, target.Name, false, gain, capture.WaveFormat, target.SourceId)
+            { Capture = capture, Track = AudioTrackLayout.IndexFor(_tracks, false, target.SourceId) };
         capture.PacketAvailable += (buffer, count, timestamp) => slot.Append(buffer, count, timestamp);
         capture.RecordingStopped += (_, args) =>
         {
@@ -408,7 +415,8 @@ internal sealed class AudioEngine : IDisposable
         // WASAPI delivers completed blocks after their position on the media clock.
         // Read a short distance behind capture instead of repeatedly reading future data.
         const long captureLatency = 100 * TimeSpan.TicksPerMillisecond;
-        var mixed = new float[frames * 2];
+        var mixes = _tracks.Select(_ => new float[frames * 2]).ToArray();
+        var mixed = mixes[0];
         var channel = new float[frames * 2];
         var pcm = new byte[frames * 2 * 2];
         var levels = new List<AudioLevel>();
@@ -422,7 +430,7 @@ internal sealed class AudioEngine : IDisposable
                 break;
             try
             {
-            Array.Clear(mixed);
+            foreach (var mix in mixes) Array.Clear(mix);
             levels.Clear();
             var slots = Volatile.Read(ref _activeSlots);
             // Push to talk: ramp the microphone over one block instead of switching hard (no clicks).
@@ -438,12 +446,14 @@ internal sealed class AudioEngine : IDisposable
                 if (got && !muted)
                 {
                     var gain = (float)slot.Gain;
+                    var own = slot.Track > 0 && slot.Track < mixes.Length ? mixes[slot.Track] : null;
                     var ramp = slot.Microphone && talkFrom != talkTo;
                     for (var i = 0; i < mixed.Length; i++)
                     {
                         var level = ramp ? talkFrom + (talkTo - talkFrom) * (i / (float)mixed.Length) : slot.Microphone ? talkTo : 1f;
                         var sample = channel[i] * gain * level;
                         mixed[i] += sample;
+                        if (own != null) own[i] += sample;
                         var abs = Math.Abs(sample);
                         if (abs > peak)
                             peak = abs;
@@ -460,19 +470,13 @@ internal sealed class AudioEngine : IDisposable
                 });
             }
 
-            var audible = false;
-            for (var i = 0; i < mixed.Length; i++)
-            {
-                var sample = Math.Tanh(mixed[i]);
-                var value = (short)Math.Clamp((int)Math.Round(sample * 32767f), short.MinValue, short.MaxValue);
-                if (value is > 3 or < -3) audible = true;
-                pcm[i * 2] = (byte)value;
-                pcm[i * 2 + 1] = (byte)(value >> 8);
-            }
-
-            if (audible) Volatile.Write(ref _lastAudible, start);
             Levels = levels.ToArray();
-            PcmReady?.Invoke(pcm, start);
+            for (var track = 0; track < mixes.Length; track++)
+            {
+                var audible = ToPcm16(mixes[track], pcm);
+                if (audible && track == 0) Volatile.Write(ref _lastAudible, start);
+                PcmReady?.Invoke(track, pcm, start);
+            }
             }
             catch (Exception ex)
             {
@@ -486,6 +490,22 @@ internal sealed class AudioEngine : IDisposable
             if (ahead > 2_0000)
                 Thread.Sleep((int)Math.Min(30, ahead / 10_000));
         }
+    }
+
+    // Soft-limits and converts one block; returns whether it contains more than digital silence.
+    static bool ToPcm16(float[] mixed, byte[] pcm)
+    {
+        var audible = false;
+        for (var i = 0; i < mixed.Length; i++)
+        {
+            // Silent isolated tracks are common, and Tanh(0) is 0.
+            var sample = mixed[i] == 0 ? 0 : Math.Tanh(mixed[i]);
+            var value = (short)Math.Clamp((int)Math.Round(sample * 32767f), short.MinValue, short.MaxValue);
+            if (value is > 3 or < -3) audible = true;
+            pcm[i * 2] = (byte)value;
+            pcm[i * 2 + 1] = (byte)(value >> 8);
+        }
+        return audible;
     }
 
     public void Stop()
@@ -539,6 +559,8 @@ internal sealed class AudioEngine : IDisposable
         public string GainId { get; }
         public string Name { get; }
         public bool Microphone { get; }
+        // Isolated track this source also goes to; 0 = mix only.
+        public int Track { get; init; }
         public double Gain;
         public volatile bool Mono = true;
         public float Peak;

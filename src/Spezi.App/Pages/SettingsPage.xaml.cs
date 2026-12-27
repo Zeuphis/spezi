@@ -198,6 +198,9 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
         PushToTalkBox.IsEnabled = settings.RecordMicrophone;
         PushToTalkKeyBox.Text = HotkeyText.FormatKey(settings.PushToTalkKey);
         PushToTalkKeyBox.IsEnabled = settings.RecordMicrophone && settings.PushToTalk;
+        SeparateTracksBox.IsChecked = settings.SeparateAudioTracks;
+        SeparateTracksText.Text = "For editing: track 1 is always the full mix, then apps or system audio, voice chat and microphone on their own tracks. "
+            + "Voice chat is separate only with \u201CSelected apps only\u201D. Applies the next time replay or recording starts.";
         ReplayDuration.Seconds = settings.ReplaySeconds;
         ReplayMemoryText.Text = AppSettings.ReplayMemoryText(settings.ReplaySeconds, settings.VideoBitrateKbps);
         AudioModeBox.SelectedIndex = settings.AudioMode == AudioCaptureMode.Applications ? 1 : 0;
@@ -549,6 +552,13 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
         _controller.Settings.PushToTalk = PushToTalkBox.IsChecked == true;
         PushToTalkKeyBox.IsEnabled = _controller.Settings.PushToTalk;
         _controller.Save();  // applied live to a running mixer
+    }
+
+    void SeparateTracksChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _controller.Settings.SeparateAudioTracks = SeparateTracksBox.IsChecked == true;
+        _controller.Save();
     }
 
     void CapturePushToTalkKey(object sender, System.Windows.Input.KeyEventArgs e)

@@ -67,6 +67,8 @@ public sealed class AppSettings
     public bool MicrophoneMono { get; set; } = true;
     // Push to talk: the microphone is only mixed while this key (or mouse side button) is held.
     public bool PushToTalk { get; set; }
+    // Adds isolated tracks (apps, voice chat, microphone) after the full mix, for editing.
+    public bool SeparateAudioTracks { get; set; }
     public int PushToTalkKey { get; set; } = 0x05; // Mouse button 4 (back side button)
     public Dictionary<string, double> DeviceGains { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public bool StartWithWindows { get; set; }
