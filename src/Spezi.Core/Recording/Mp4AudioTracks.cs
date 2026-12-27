@@ -11,10 +11,13 @@ internal static class Mp4AudioTracks
     const uint EnabledInMovie = 3;
     const uint InMovieOnly = 2;
 
-    // Reader indexes of all audio streams in file order (by MP4 track ID): the full mix comes first.
+    // Reader indexes of all audio streams in file order: the full mix comes first.
+    // Spezi always writes the video track first. Where the reader lists it tells the direction:
+    // Windows normally lists MP4 tracks from last to first, and its stream IDs follow the listing.
     public static List<int> ReaderIndexes(IMFSourceReader reader)
     {
         var audio = new List<int>();
+        var video = -1;
         for (var index = 0; index < SegmentedSession.MaxStreams; index++)
         {
             IMFMediaType native;
@@ -24,25 +27,11 @@ internal static class Mp4AudioTracks
             {
                 native.GetGUID(MediaTypeAttributeKeys.MajorType, out var major);
                 if (major == MediaTypeGuids.Audio) audio.Add(index);
+                else if (major == MediaTypeGuids.Video && video < 0) video = index;
             }
         }
-        if (audio.Count < 2) return audio;
-        try
-        {
-            using var source = new IMFMediaSource(reader.GetServiceForStream(SourceReaderIndex.MediaSource, Guid.Empty, typeof(IMFMediaSource).GUID));
-            using var presentation = source.CreatePresentationDescriptor();
-            return audio.OrderBy(index =>
-            {
-                presentation.GetStreamDescriptorByIndex(index, out _, out var stream);
-                using (stream) return stream.StreamIdentifier;
-            }).ToList();
-        }
-        catch (Exception ex)
-        {
-            AppLog.Error("Audio track IDs could not be read; using reverse reader order.", ex);
-            audio.Reverse();
-            return audio;
-        }
+        if (audio.Count > 1 && video > audio[0]) audio.Reverse();
+        return audio;
     }
 
     // Same convention as other multi-track writers: only the first audio track is enabled, and all
