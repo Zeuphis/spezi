@@ -53,7 +53,8 @@ public sealed class MultiTrackFileTests : IDisposable
         using var media = Encode(seconds: 3);
         var path = Path.Combine(_folder, "clip.mp4");
         Recorder.WritePackets(path, media.VideoType, media.AudioType, media.Video, media.Audio);
-        AssertTracks(path, media, media.Audio.Length / TrackCount - 2);
+        Exception? clip = Record.Exception(() => AssertTracks(path, media, media.Audio.Length / TrackCount - 2));
+        Assert.Null(clip);
         Assert.True(MediaInspector.Probe(path).HasVideo);
     }
 
@@ -88,10 +89,12 @@ public sealed class MultiTrackFileTests : IDisposable
     {
         var streams = ReadAudioStreams(path);
         Assert.Equal(TrackCount, streams.Count);
-        // Which source track each stream in the file really holds, by majority of its packets.
-        var order = streams.Select(stream => Enumerable.Range(0, TrackCount)
-            .MaxBy(track => { var own = media.Audio.Where(p => p.Track == track).Select(p => Convert.ToHexString(p.Data)).ToHashSet(); return stream.Count(own.Contains); }));
-        Assert.Equal("0,1,2,3", string.Join(",", order));
+        var own = Enumerable.Range(0, TrackCount).Select(track => media.Audio.Where(p => p.Track == track).Select(p => Convert.ToHexString(p.Data)).ToHashSet()).ToArray();
+        int Identify(List<string> packets) => Enumerable.Range(0, TrackCount).MaxBy(track => packets.Count(own[track].Contains));
+        var reader = string.Join(",", streams.Select(Identify));
+        var file = string.Join(",", Mp4AudioTracks(path).Select(t => $"{Identify(t.Packets)}"));
+        var info = string.Join(" ", Mp4AudioTracks(path).Select(t => $"id{t.Id}/flags{t.Flags}/grp{t.Group}"));
+        Assert.True(file == "0,1,2,3", $"DIAG Expected file order 0,1,2,3; file={file} reader={reader} default={DefaultSelection(path)} {info}");
         for (var track = 0; track < TrackCount; track++)
         {
             Assert.InRange(streams[track].Count, minimumPackets, int.MaxValue);
@@ -101,6 +104,65 @@ public sealed class MultiTrackFileTests : IDisposable
             Assert.All(streams[track], data => Assert.Contains(data, source));
             Assert.Contains(streams[track], data => !others.Contains(data));
         }
+    }
+
+    static string DefaultSelection(string path)
+    {
+        using var reader = MediaFactory.MFCreateSourceReaderFromURL(path, null!);
+        var result = "";
+        for (var index = 0; index < 5; index++)
+        {
+            using var type = reader.GetNativeMediaType(index, 0);
+            type.GetGUID(MediaTypeAttributeKeys.MajorType, out var major);
+            result += (major == MediaTypeGuids.Video ? "V" : "A") + (reader.GetStreamSelection(index) ? "+" : "-");
+        }
+        return result;
+    }
+
+    // Audio tracks in the order they are stored in the MP4 itself, which is what players and editors show.
+    static List<(int Id, int Flags, int Group, List<string> Packets)> Mp4AudioTracks(string path)
+    {
+        var data = File.ReadAllBytes(path);
+        uint U32(int at) => System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(at));
+        long U64(int at) => System.Buffers.Binary.BinaryPrimitives.ReadInt64BigEndian(data.AsSpan(at));
+        IEnumerable<(string Type, int Start, int End)> Boxes(int start, int end)
+        {
+            while (start + 8 <= end)
+            {
+                long size = U32(start);
+                var header = 8;
+                if (size == 1) { size = U64(start + 8); header = 16; }
+                if (size == 0) size = end - start;
+                yield return (System.Text.Encoding.ASCII.GetString(data, start + 4, 4), start + header, (int)(start + size));
+                start = (int)(start + size);
+            }
+        }
+        (string Type, int Start, int End) Child((string Type, int Start, int End) box, string type) => Boxes(box.Start, box.End).First(b => b.Type == type);
+        var result = new List<(int, int, int, List<string>)>();
+        var moov = Boxes(0, data.Length).First(b => b.Type == "moov");
+        foreach (var trak in Boxes(moov.Start, moov.End).Where(b => b.Type == "trak"))
+        {
+            var mdia = Child(trak, "mdia");
+            if (System.Text.Encoding.ASCII.GetString(data, Child(mdia, "hdlr").Start + 8, 4) != "soun") continue;
+            var tkhd = Child(trak, "tkhd").Start;
+            var wide = data[tkhd] == 1;
+            var stbl = Child(Child(mdia, "minf"), "stbl");
+            var stsz = Child(stbl, "stsz").Start;
+            var offsets = Boxes(stbl.Start, stbl.End).First(b => b.Type is "stco" or "co64");
+            var at = offsets.Type == "stco" ? U32(offsets.Start + 8) : U64(offsets.Start + 8);
+            // The first chunk's leading packets are enough to identify the track.
+            var perChunk = (int)U32(Child(stbl, "stsc").Start + 12);
+            var packets = new List<string>();
+            for (var i = 0; i < perChunk; i++)
+            {
+                var size = U32(stsz + 4) is var same and > 0 ? same : U32(stsz + 12 + i * 4);
+                packets.Add(Convert.ToHexString(data.AsSpan((int)at, (int)size)));
+                at += size;
+            }
+            result.Add(((int)U32(tkhd + (wide ? 20 : 12)), (int)(U32(tkhd) & 0xFFFFFF),
+                System.Buffers.Binary.BinaryPrimitives.ReadInt16BigEndian(data.AsSpan(tkhd + (wide ? 46 : 34))), packets));
+        }
+        return result;
     }
 
     static List<List<string>> ReadAudioStreams(string path)
