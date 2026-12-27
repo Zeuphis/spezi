@@ -6,7 +6,7 @@ All notable changes to Spezi. The version is defined once in `Directory.Build.pr
 
 ## 1.6.0 (2026-12-27)
 
-- **Separate audio tracks (off by default):** Settings › Audio › "Separate audio tracks" saves clips and recordings with several audio tracks for editing. Track 1 is always the full mix, so players and the Discord export sound as before. Apps or system audio, voice chat (Discord, TeamSpeak) and the microphone follow as their own tracks. Voice chat needs "Selected apps only", because whole output devices cannot be split. Applies the next time replay or recording starts.
+- **Separate audio tracks (off by default):** Settings › Audio › "Separate audio tracks" saves clips and recordings with several audio tracks for editing. Track 1 is always the full mix, so players and the Discord export sound as before. Apps or system audio, voice chat (Discord, TeamSpeak) and the microphone follow as their own tracks. The last track repeats the full mix without using extra space, because Windows players pick the last track. Voice chat needs "Selected apps only", because whole output devices cannot be split. Applies the next time replay or recording starts.
 - **Favorites and notes survive a folder change:** switching the clip folder no longer drops the favorites and notes of clips in the previous folder.
 - **Cleanup only touches Spezi clips:** "Delete clips older than" and "Limit clip storage" now ignore videos that Spezi did not create, and clips you renamed.
 - **Disk space check covers both drives:** recordings are written to the local session folder first, so its drive is now checked too, not only the drive of the clip folder.

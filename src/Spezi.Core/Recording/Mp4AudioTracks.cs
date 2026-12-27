@@ -4,12 +4,12 @@ using Vortice.MediaFoundation;
 
 namespace Spezi.Core.Recording;
 
-// Keeps the full mix the track that players pick by default. The Media Foundation MP4 writer marks
-// every audio track as enabled, and its reader lists tracks in reverse file order.
+// Makes the full mix the track that every player picks by default. Most players and editors take the
+// first (or the enabled) audio track, but Windows' own players always take the last one in the file.
 internal static class Mp4AudioTracks
 {
-    const uint EnabledInMovie = 3;
-    const uint InMovieOnly = 2;
+    const byte EnabledInMovie = 3;
+    const byte InMovieOnly = 2;
 
     // Reader indexes of all audio streams in file order: the full mix comes first.
     // Spezi always writes the video track first. Where the reader lists it tells the direction:
@@ -34,49 +34,87 @@ internal static class Mp4AudioTracks
         return audio;
     }
 
-    // Same convention as other multi-track writers: only the first audio track is enabled, and all
-    // audio tracks form one alternate group. Only a few header bytes change; the media stays as it is.
-    public static void MarkFirstAsDefault(string path)
+    // Only the first audio track is enabled, all form one alternate group, and a second entry for the
+    // full mix is added at the end for Windows players. That entry points to the same audio data, so
+    // the file grows only by the size of its index. Files with a single audio track stay untouched.
+    public static void PublishMix(string path)
     {
         try
         {
             using var file = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
-            var tracks = AudioTrackHeaders(file);
+            var moov = Boxes(file, 0, file.Length).FirstOrDefault(b => b.Type == "moov");
+            if (moov.Type == null) return;
+            var tracks = AudioTracks(file, moov);
             if (tracks.Count < 2) return;
             for (var i = 0; i < tracks.Count; i++)
+                Write(file, tracks[i].Trak.Start - 8, Describe(Read(file, tracks[i].Trak.Start - 8, tracks[i].HeaderAt + HeaderBytes), tracks[i].HeaderAt, i == 0, null));
+
+            // The index is the last box in files from the Media Foundation writer; growing it moves no media data.
+            var header = Boxes(file, moov.Start, moov.End).FirstOrDefault(b => b.Type == "mvhd");
+            if (moov.End != file.Length || header.Type == null || Read(file, moov.Start - 4, 4) is not [(byte)'m', ..])
             {
-                var (start, version) = tracks[i];
-                // tkhd: version (1), flags (3), then times and IDs; the alternate group follows the layer.
-                Span<byte> flags = stackalloc byte[4];
-                BinaryPrimitives.WriteUInt32BigEndian(flags, (uint)version << 24 | (i == 0 ? EnabledInMovie : InMovieOnly));
-                file.Position = start;
-                file.Write(flags);
-                file.Position = start + (version == 1 ? 46 : 34);
-                file.Write([0, 1]);
+                AppLog.Info("The full mix could not be added as the last track: unexpected file layout.");
+                return;
             }
+            var size = BinaryPrimitives.ReadUInt32BigEndian(Read(file, moov.Start - 8, 4));
+            var (mix, mixHeader) = tracks[0];
+            var copy = Read(file, mix.Start - 8, (int)(mix.End - mix.Start + 8));
+            if (size <= 1 || BinaryPrimitives.ReadUInt32BigEndian(copy) != copy.Length) return;
+            var nextId = BinaryPrimitives.ReadUInt32BigEndian(Read(file, header.End - 4, 4));
+            Write(file, file.Length, Describe(copy, mixHeader, false, nextId));
+            file.Flush(true);
+            // Until this size is written the added bytes are not part of the index, so the file is valid at every step.
+            Write(file, header.End - 4, BigEndian(nextId + 1));
+            Write(file, moov.Start - 8, BigEndian(size + (uint)copy.Length));
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or EndOfStreamException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // The video itself is complete; only the default-track hint is missing.
+            // The video itself is complete; only the default-track hints are missing.
             AppLog.Error("The default audio track could not be marked.", ex);
         }
     }
 
-    static List<(long Start, byte Version)> AudioTrackHeaders(FileStream file)
+    const int HeaderBytes = 48;
+
+    // Sets flags, alternate group and optionally the ID in a track header ("tkhd" content at headerAt).
+    static byte[] Describe(byte[] trak, int headerAt, bool enabled, uint? id)
     {
-        var result = new List<(long, byte)>();
-        foreach (var moov in Boxes(file, 0, file.Length).Where(b => b.Type == "moov"))
-            foreach (var trak in Boxes(file, moov.Start, moov.End).Where(b => b.Type == "trak"))
-            {
-                var children = Boxes(file, trak.Start, trak.End);
-                var header = children.FirstOrDefault(b => b.Type == "tkhd");
-                var media = children.FirstOrDefault(b => b.Type == "mdia");
-                var handler = media.Type == null ? default : Boxes(file, media.Start, media.End).FirstOrDefault(b => b.Type == "hdlr");
-                if (header.Type == null || handler.Type == null) continue;
-                if (Encoding.ASCII.GetString(Read(file, handler.Start + 8, 4)) != "soun") continue;
-                result.Add((header.Start, Read(file, header.Start, 1)[0]));
-            }
+        var header = trak.AsSpan(headerAt);
+        var wide = header[0] == 1;
+        header[3] = enabled ? EnabledInMovie : InMovieOnly;
+        if (id is { } value) BinaryPrimitives.WriteUInt32BigEndian(header[(wide ? 20 : 12)..], value);
+        BinaryPrimitives.WriteUInt16BigEndian(header[(wide ? 46 : 34)..], 1);
+        return trak;
+    }
+
+    // HeaderAt is the offset of the "tkhd" content from the start of the trak box.
+    static List<((string Type, long Start, long End) Trak, int HeaderAt)> AudioTracks(FileStream file, (string Type, long Start, long End) moov)
+    {
+        var result = new List<((string, long, long), int)>();
+        foreach (var trak in Boxes(file, moov.Start, moov.End).Where(b => b.Type == "trak"))
+        {
+            var children = Boxes(file, trak.Start, trak.End);
+            var header = children.FirstOrDefault(b => b.Type == "tkhd");
+            var media = children.FirstOrDefault(b => b.Type == "mdia");
+            var handler = media.Type == null ? default : Boxes(file, media.Start, media.End).FirstOrDefault(b => b.Type == "hdlr");
+            if (header.Type == null || handler.Type == null) continue;
+            if (Encoding.ASCII.GetString(Read(file, handler.Start + 8, 4)) == "soun")
+                result.Add((trak, (int)(header.Start - trak.Start + 8)));
+        }
         return result;
+    }
+
+    static void Write(FileStream file, long position, byte[] bytes)
+    {
+        file.Position = position;
+        file.Write(bytes);
+    }
+
+    static byte[] BigEndian(uint value)
+    {
+        var bytes = new byte[4];
+        BinaryPrimitives.WriteUInt32BigEndian(bytes, value);
+        return bytes;
     }
 
     static List<(string Type, long Start, long End)> Boxes(FileStream file, long start, long end)

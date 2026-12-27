@@ -87,15 +87,17 @@ public sealed class MultiTrackFileTests : IDisposable
     static void AssertTracks(string path, Media media, int minimumPackets)
     {
         var streams = ReadAudioStreams(path);
-        Assert.Equal(TrackCount, streams.Count);
+        Assert.Equal(TrackCount + 1, streams.Count);
+        Assert.Equal(streams[0], streams[^1]);
         var own = Enumerable.Range(0, TrackCount).Select(track => media.Audio.Where(p => p.Track == track).Select(p => Convert.ToHexString(p.Data)).ToHashSet()).ToArray();
         int Identify(List<string> packets) => Enumerable.Range(0, TrackCount).MaxBy(track => packets.Count(own[track].Contains));
         var tracks = Mp4Tracks(path);
         var actual = $"file={string.Join(",", tracks.Select(t => Identify(t.Packets)))} reader={string.Join(",", streams.Select(Identify))}"
             + $" flags={string.Join(",", tracks.Select(t => t.Flags))} group={string.Join(",", tracks.Select(t => t.Group))}";
-        // Players and editors see the full mix first, and it is the only track enabled by default.
-        Assert.True(actual == "file=0,1,2,3 reader=0,1,2,3 flags=3,2,2,2 group=1,1,1,1", "DIAG " + actual);
-        Assert.True(DefaultTracks(path) == "0", "DIAG Windows default selection: " + DefaultTracks(path));
+        // Most players take the first or the enabled track, Windows takes the last one: all get the full mix.
+        Assert.True(actual == "file=0,1,2,3,0 reader=0,1,2,3,0 flags=3,2,2,2,2 group=1,1,1,1,1", "DIAG " + actual);
+        Assert.True(DefaultTracks(path) == TrackCount.ToString(), "DIAG Windows default selection: " + DefaultTracks(path));
+        Assert.Equal(tracks.Count, tracks.Select(t => t.Id).Distinct().Count());
         // The Discord export takes the full mix.
         var exported = ClipExport.ReadAudio(path, out var type, out _);
         type?.Dispose();
@@ -190,12 +192,12 @@ public sealed class MultiTrackFileTests : IDisposable
         return result;
     }
 
-    internal sealed record Media(EncodedPacket[] Video, EncodedPacket[] Audio, IMFMediaType VideoType, IMFMediaType AudioType) : IDisposable
+    sealed record Media(EncodedPacket[] Video, EncodedPacket[] Audio, IMFMediaType VideoType, IMFMediaType AudioType) : IDisposable
     {
         public void Dispose() { VideoType.Dispose(); AudioType.Dispose(); }
     }
 
-    internal static Media Encode(int seconds)
+    static Media Encode(int seconds)
     {
         const int width = 640, height = 360, fps = 30;
         var video = new List<EncodedPacket>();

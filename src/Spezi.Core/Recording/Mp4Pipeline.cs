@@ -312,7 +312,7 @@ internal sealed class SegmentedSession : IDisposable
     public static void Remux(IReadOnlyList<string> parts, string destination)
     {
         Join(parts, destination);
-        Mp4AudioTracks.MarkFirstAsDefault(destination);
+        Mp4AudioTracks.PublishMix(destination);
     }
 
     static void Join(IReadOnlyList<string> parts, string destination)

@@ -59,7 +59,7 @@ public sealed partial class Recorder
         {
             writer.Dispose();
         }
-        if (audio.Any(p => p.Track > 0)) Mp4AudioTracks.MarkFirstAsDefault(path);
+        if (audio.Any(p => p.Track > 0)) Mp4AudioTracks.PublishMix(path);
     }
 
     // One log line per saved clip. "dropped" counts missing frame slots between

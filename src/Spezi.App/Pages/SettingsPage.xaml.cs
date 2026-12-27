@@ -199,7 +199,7 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
         PushToTalkKeyBox.Text = HotkeyText.FormatKey(settings.PushToTalkKey);
         PushToTalkKeyBox.IsEnabled = settings.RecordMicrophone && settings.PushToTalk;
         SeparateTracksBox.IsChecked = settings.SeparateAudioTracks;
-        SeparateTracksText.Text = "For editing: track 1 is always the full mix, then apps or system audio, voice chat and microphone on their own tracks. "
+        SeparateTracksText.Text = "For editing: track 1 is always the full mix, then apps or system audio, voice chat and microphone on their own tracks. The last track repeats the mix for Windows players. "
             + "Voice chat is separate only with \u201CSelected apps only\u201D. Applies the next time replay or recording starts.";
         ReplayDuration.Seconds = settings.ReplaySeconds;
         ReplayMemoryText.Text = AppSettings.ReplayMemoryText(settings.ReplaySeconds, settings.VideoBitrateKbps);
