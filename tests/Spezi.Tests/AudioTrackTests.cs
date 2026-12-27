@@ -88,6 +88,10 @@ public sealed class MultiTrackFileTests : IDisposable
     {
         var streams = ReadAudioStreams(path);
         Assert.Equal(TrackCount, streams.Count);
+        // Which source track each stream in the file really holds, by majority of its packets.
+        var order = streams.Select(stream => Enumerable.Range(0, TrackCount)
+            .MaxBy(track => { var own = media.Audio.Where(p => p.Track == track).Select(p => Convert.ToHexString(p.Data)).ToHashSet(); return stream.Count(own.Contains); }));
+        Assert.Equal("0,1,2,3", string.Join(",", order));
         for (var track = 0; track < TrackCount; track++)
         {
             Assert.InRange(streams[track].Count, minimumPackets, int.MaxValue);

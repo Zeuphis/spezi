@@ -38,7 +38,10 @@ public sealed partial class Recorder
             foreach (var packet in audio)
                 if (audioStreams.TryGetValue(packet.Track, out var audioStream))
                     merged.Add((packet, audioStream));
-            merged.Sort((a, b) => a.Packet.Timestamp.CompareTo(b.Packet.Timestamp));
+            // Ties go in stream order: tracks share timestamps, and the first samples decide the
+            // track order that players see. The full mix has to stay the first audio track.
+            merged.Sort((a, b) => a.Packet.Timestamp != b.Packet.Timestamp
+                ? a.Packet.Timestamp.CompareTo(b.Packet.Timestamp) : a.Stream.CompareTo(b.Stream));
             var last = new long[8];
             for (var i = 0; i < last.Length; i++)
                 last[i] = -1;

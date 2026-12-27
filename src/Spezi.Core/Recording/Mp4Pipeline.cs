@@ -182,7 +182,7 @@ internal sealed class SegmentedSession : IDisposable
                 _newestAudio[packet.Track] = Math.Max(_newestAudio[packet.Track], packet.Timestamp);
             else
                 _newestVideo = Math.Max(_newestVideo, packet.Timestamp);
-            _pendingPackets.Enqueue(packet, (packet.Timestamp, packet.IsAudio ? 1 : 0));
+            _pendingPackets.Enqueue(packet, (packet.Timestamp, packet.IsAudio ? 1 + packet.Track : 0));
             // Audio and video arrive on different encoder threads. Rotate segments
             // only after older audio has arrived, rather than dropping it at the cut.
             var cutoff = _newestVideo;
