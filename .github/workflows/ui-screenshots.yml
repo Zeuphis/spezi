@@ -1,0 +1,24 @@
+name: UI screenshots
+on:
+  push:
+    branches: [tmp/ui-screenshots]
+jobs:
+  shots:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - shell: pwsh
+        run: |
+          dotnet build src/Spezi.App/Spezi.App.csproj -c Release -p:SpeziSelfTests=true -o out
+          $p = Start-Process out/Spezi.exe -ArgumentList '--ui-screenshots',"$env:GITHUB_WORKSPACE\shots" -PassThru
+          if (!$p.WaitForExit(180000)) { $p.Kill() }
+          Get-Content shots/result.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: shots/*.png
