@@ -115,15 +115,15 @@ internal sealed class SegmentedSession : IDisposable
     readonly List<string> _parts = [];
     readonly PriorityQueue<EncodedPacket, (long Timestamp, int Audio)> _pendingPackets = new();
     long _newestVideo = long.MinValue;
-    long _newestAudio = long.MinValue;
+    readonly long[] _newestAudio;
     IMFSinkWriter? _writer;
     IMFMediaType? _videoType;
     IMFMediaType? _audioType;
     int _videoStream = -1;
-    int _audioStream = -1;
+    readonly int[] _audioStreams;
     long _segmentStart = long.MinValue;
     long _lastVideo = -1;
-    long _lastAudio = -1;
+    readonly long[] _lastAudio;
     bool _open;
     bool _finished;
     string? _pendingPart;
@@ -132,9 +132,12 @@ internal sealed class SegmentedSession : IDisposable
     public string DirectoryPath => _directory;
     public string? GameTitle { get; private set; }
 
-    public SegmentedSession(string directory, string? gameTitle = null)
+    public SegmentedSession(string directory, string? gameTitle = null, int audioTracks = 1)
     {
         _directory = directory;
+        _newestAudio = Enumerable.Repeat(long.MinValue, audioTracks).ToArray();
+        _audioStreams = Enumerable.Repeat(-1, audioTracks).ToArray();
+        _lastAudio = Enumerable.Repeat(-1L, audioTracks).ToArray();
         System.IO.Directory.CreateDirectory(directory);
         SetGameTitle(gameTitle);
     }
@@ -173,24 +176,25 @@ internal sealed class SegmentedSession : IDisposable
     {
         lock (_gate)
         {
-            if (_finished)
+            if (_finished || (packet.IsAudio && packet.Track >= _newestAudio.Length))
                 return;
             if (packet.IsAudio)
-                _newestAudio = Math.Max(_newestAudio, packet.Timestamp);
+                _newestAudio[packet.Track] = Math.Max(_newestAudio[packet.Track], packet.Timestamp);
             else
                 _newestVideo = Math.Max(_newestVideo, packet.Timestamp);
-            _pendingPackets.Enqueue(packet, (packet.Timestamp, packet.IsAudio ? 1 : 0));
+            _pendingPackets.Enqueue(packet, (packet.Timestamp, packet.IsAudio ? 1 + packet.Track : 0));
             // Audio and video arrive on different encoder threads. Rotate segments
             // only after older audio has arrived, rather than dropping it at the cut.
             var cutoff = _newestVideo;
+            var newestAudio = _newestAudio.Min();
             if (_audioType != null)
-                cutoff = _newestAudio != long.MinValue && _newestVideo - _newestAudio < TimeSpan.TicksPerSecond
-                    ? Math.Min(_newestVideo, _newestAudio)
+                cutoff = newestAudio != long.MinValue && _newestVideo - newestAudio < TimeSpan.TicksPerSecond
+                    ? Math.Min(_newestVideo, newestAudio)
                     : _newestVideo == long.MinValue ? long.MinValue : _newestVideo - TimeSpan.TicksPerMillisecond * 100;
             while (_pendingPackets.TryPeek(out _, out var priority) && priority.Timestamp <= cutoff)
                 WriteUnlocked(_pendingPackets.Dequeue());
             // Keep failed or disconnected sources from growing the queue indefinitely.
-            while (_pendingPackets.Count > 256)
+            while (_pendingPackets.Count > 256 * _newestAudio.Length)
                 WriteUnlocked(_pendingPackets.Dequeue());
         }
     }
@@ -213,10 +217,10 @@ internal sealed class SegmentedSession : IDisposable
             return;
         if (packet.IsAudio)
         {
-            if (_audioStream < 0 || relative <= _lastAudio)
+            if (_audioStreams[packet.Track] < 0 || relative <= _lastAudio[packet.Track])
                 return;
-            _lastAudio = relative;
-            WriteSample(_audioStream, packet, relative);
+            _lastAudio[packet.Track] = relative;
+            WriteSample(_audioStreams[packet.Track], packet, relative);
         }
         else
         {
@@ -254,13 +258,16 @@ internal sealed class SegmentedSession : IDisposable
         _writer.SetInputMediaType(_videoStream, _videoType!, null!);
         if (_audioType != null)
         {
-            _audioStream = _writer.AddStream(_audioType);
-            _writer.SetInputMediaType(_audioStream, _audioType, null!);
+            for (var track = 0; track < _audioStreams.Length; track++)
+            {
+                _audioStreams[track] = _writer.AddStream(_audioType);
+                _writer.SetInputMediaType(_audioStreams[track], _audioType, null!);
+            }
         }
         _writer.BeginWriting();
         _segmentStart = timestamp;
         _lastVideo = -1;
-        _lastAudio = -1;
+        Array.Fill(_lastAudio, -1L);
         _open = true;
         _pendingPart = path;
     }
@@ -299,7 +306,16 @@ internal sealed class SegmentedSession : IDisposable
         }
     }
 
+    // One video track plus every audio track of AudioTrackLayout, with room to spare.
+    internal const int MaxStreams = 8;
+
     public static void Remux(IReadOnlyList<string> parts, string destination)
+    {
+        Join(parts, destination);
+        Mp4AudioTracks.PublishMix(destination);
+    }
+
+    static void Join(IReadOnlyList<string> parts, string destination)
     {
         if (parts.Count == 0)
             throw new InvalidOperationException("No recording segments found.");
@@ -321,7 +337,7 @@ internal sealed class SegmentedSession : IDisposable
             using var writerAttributes = CreateWriterAttributes();
             writer = MediaFactory.MFCreateSinkWriterFromURL(destination, null!, writerAttributes);
             var map = new Dictionary<int, int>();
-            var targetStreams = new Dictionary<Guid, int>();
+            var targetStreams = new Dictionary<(Guid Major, int Ordinal), int>();
             var first = OpenReader(parts[0], attributes);
             readers.Add(first);
             AddStreams(first, writer, map, targetStreams);
@@ -334,7 +350,8 @@ internal sealed class SegmentedSession : IDisposable
                 if (!ReferenceEquals(reader, readers[0]))
                     readers.Add(reader);
                 map.Clear();
-                for (var index = 0; index < 4; index++)
+                var audioOrder = Mp4AudioTracks.ReaderIndexes(reader);
+                for (var index = 0; index < MaxStreams; index++)
                 {
                     IMFMediaType native;
                     try { native = reader.GetNativeMediaType(index, 0); }
@@ -342,7 +359,8 @@ internal sealed class SegmentedSession : IDisposable
                     using (native)
                     {
                         native.GetGUID(MediaTypeAttributeKeys.MajorType, out var major).CheckError();
-                        if (targetStreams.TryGetValue(major, out var target))
+                        var ordinal = Math.Max(0, audioOrder.IndexOf(index));
+                        if (targetStreams.TryGetValue((major, ordinal), out var target))
                             map[index] = target;
                     }
                 }
@@ -418,7 +436,7 @@ internal sealed class SegmentedSession : IDisposable
                     writer.WriteSample(target, outputSample);
                     sample.Dispose();
                     partEnd = Math.Max(partEnd, time + Math.Max(0, duration));
-                    if (targetStreams.TryGetValue(MediaTypeGuids.Video, out var videoTarget) && target == videoTarget)
+                    if (targetStreams.TryGetValue((MediaTypeGuids.Video, 0), out var videoTarget) && target == videoTarget)
                         videoEnd = Math.Max(videoEnd, time + Math.Max(0, duration));
                 }
                 // A final AAC block can overlap the next video keyframe. Do not
@@ -441,7 +459,7 @@ internal sealed class SegmentedSession : IDisposable
     {
         var reader = MediaFactory.MFCreateSourceReaderFromURL(path, attributes);
         reader.SetStreamSelection((int)SourceReaderIndex.AllStreams, false);
-        for (var index = 0; index < 4; index++)
+        for (var index = 0; index < MaxStreams; index++)
         {
             IMFMediaType native;
             try { native = reader.GetNativeMediaType(index, 0); }
@@ -458,12 +476,12 @@ internal sealed class SegmentedSession : IDisposable
         return reader;
     }
 
-    static void AddStreams(IMFSourceReader reader, IMFSinkWriter writer, Dictionary<int, int> map, Dictionary<Guid, int> targets)
+    static void AddStreams(IMFSourceReader reader, IMFSinkWriter writer, Dictionary<int, int> map, Dictionary<(Guid Major, int Ordinal), int> targets)
     {
         var streams = new List<(int Index, Guid Major, IMFMediaType Type)>();
         try
         {
-            for (var index = 0; index < 4; index++)
+            for (var index = 0; index < MaxStreams; index++)
             {
                 IMFMediaType native;
                 try { native = reader.GetNativeMediaType(index, 0); }
@@ -474,13 +492,14 @@ internal sealed class SegmentedSession : IDisposable
                 else
                     native.Dispose();
             }
-            // Keep video first, matching the segment writer. Source readers may list audio first.
-            foreach (var entry in streams.OrderBy(s => s.Major == MediaTypeGuids.Video ? 0 : 1))
+            // Keep video first, matching the segment writer. Source readers list the tracks in a different order.
+            var audioOrder = Mp4AudioTracks.ReaderIndexes(reader);
+            foreach (var entry in streams.OrderBy(s => s.Major == MediaTypeGuids.Video ? -1 : audioOrder.IndexOf(s.Index)))
             {
                 var stream = writer.AddStream(entry.Type);
                 writer.SetInputMediaType(stream, entry.Type, null!);
                 map[entry.Index] = stream;
-                targets[entry.Major] = stream;
+                targets[(entry.Major, Math.Max(0, audioOrder.IndexOf(entry.Index)))] = stream;
                 AppLog.Info($"Remux stream mapping source={entry.Index}, target={stream}, major={entry.Major}");
             }
         }

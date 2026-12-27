@@ -55,6 +55,45 @@ public sealed class LibraryTests : IDisposable
     }
 }
 
+public class ClipSafetyTests
+{
+    [Theory]
+    [InlineData("Overwatch_Clip_2026-12-11_16-27-05-123_0123456789ab.mp4", true)]
+    [InlineData("Overwatch_Recording_2026-12-11_16-27-05-123_0123456789ab_discord.mp4", true)]
+    [InlineData("Overwatch_Clip_20260101_120000.mp4", true)]
+    [InlineData("Holiday 2024.mp4", false)]
+    [InlineData("VID_20240801_120000.mp4", false)]
+    [InlineData("my best clip.mp4", false)]
+    public void OnlyOwnClipsAreEligibleForCleanup(string name, bool expected) =>
+        Assert.Equal(expected, ClipLibrary.IsSpeziClip(Path.Combine("library", "Overwatch", name)));
+
+    [Theory]
+    [InlineData("Clip")]
+    [InlineData("Recording")]
+    [InlineData("Recovered")]
+    public void GeneratedNamesAreRecognized(string kind) =>
+        Assert.True(ClipLibrary.IsSpeziClip(RecordingNames.Create(kind, "Overwatch")));
+
+    [Fact]
+    public void FavoritesAndNotesSurviveAFolderSwitch()
+    {
+        var first = Path.Combine(Path.GetTempPath(), "SpeziUnit", Guid.NewGuid().ToString("N"));
+        var second = Path.Combine(Path.GetTempPath(), "SpeziUnit", Guid.NewGuid().ToString("N"));
+        var clip = Path.Combine(first, "Overwatch", Guid.NewGuid().ToString("N") + ".mp4");
+        var other = Path.Combine(second, "Overwatch", Guid.NewGuid().ToString("N") + ".mp4");
+        Favorites.Set(first, clip, true);
+        ClipNotes.Set(first, clip, "ace");
+        Favorites.Set(second, other, true);
+        Favorites.Set(second, other, false);
+        Assert.True(Favorites.Contains(first, clip));
+        Assert.Equal("ace", ClipNotes.Get(first, clip));
+        Favorites.Set(first, clip, false);
+        ClipNotes.Set(first, clip, null);
+        Assert.False(Favorites.Contains(first, clip));
+        Assert.Equal("", ClipNotes.Get(first, clip));
+    }
+}
+
 public class SettingsTests
 {
     [Fact]

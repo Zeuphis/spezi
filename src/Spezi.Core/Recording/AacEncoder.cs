@@ -3,7 +3,7 @@ using Vortice.MediaFoundation;
 
 namespace Spezi.Core.Recording;
 
-internal sealed class AacEncoder : IDisposable
+internal sealed class AacEncoder(int track = 0) : IDisposable
 {
     public const int SampleRate = 48000;
     public const int Channels = 2;
@@ -189,6 +189,7 @@ internal sealed class AacEncoder : IDisposable
                     Packet?.Invoke(new EncodedPacket
                     {
                         IsAudio = true,
+                        Track = track,
                         Timestamp = timestamp,
                         Duration = duration,
                         Data = bytes

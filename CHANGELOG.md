@@ -4,6 +4,15 @@ All notable changes to Spezi. The version is defined once in `Directory.Build.pr
 
 ## Unreleased
 
+## 1.6.0 (2026-12-27)
+
+- **Separate audio tracks (off by default):** Settings › Audio › "Separate audio tracks" saves clips and recordings with several audio tracks for editing. Track 1 is always the full mix, so players and the Discord export sound as before. Apps or system audio, voice chat (Discord, TeamSpeak) and the microphone follow as their own tracks. The last track repeats the full mix without using extra space, because Windows players pick the last track. Voice chat needs "Selected apps only", because whole output devices cannot be split. Applies the next time replay or recording starts.
+- **Favorites and notes survive a folder change:** switching the clip folder no longer drops the favorites and notes of clips in the previous folder.
+- **Cleanup only touches Spezi clips:** "Delete clips older than" and "Limit clip storage" now ignore videos that Spezi did not create, and clips you renamed.
+- **Disk space check covers both drives:** recordings are written to the local session folder first, so its drive is now checked too, not only the drive of the clip folder.
+- **Lost capture source stops replay too:** when a display or window disappears while replay and a recording run, both stop. Replay no longer keeps recording a frozen picture.
+- **Failed start releases the microphone:** if screen capture cannot start, audio capture and encoders are stopped again.
+
 ## 1.5.1 (2026-12-11)
 
 - **Audio devices follow Windows:** changing the default output or microphone, unplugging or replugging a headset, or disabling and enabling a device now switches Spezi to the right device automatically, with no restart. Only the affected capture is rebuilt; the replay buffer, the video and per-app capture keep running, and the gap is silence on a continuous timeline. If a device you chose disappears, Spezi falls back to the default and switches back as soon as it returns. A capture that breaks (for example an invalidated device) is retried with a growing delay (1 to 30 s).

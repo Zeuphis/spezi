@@ -255,7 +255,7 @@ public static class ClipExport
     }
 
     // Compressed AAC packets of the clip, copied through unchanged (no second audio encode).
-    static List<EncodedPacket> ReadAudio(string clip, out IMFMediaType? type, out int kbps)
+    internal static List<EncodedPacket> ReadAudio(string clip, out IMFMediaType? type, out int kbps)
     {
         var packets = new List<EncodedPacket>();
         type = null;
@@ -264,12 +264,14 @@ public static class ClipExport
         {
             using var reader = MediaFactory.MFCreateSourceReaderFromURL(clip, null!);
             reader.SetStreamSelection((int)SourceReaderIndex.AllStreams, false);
-            reader.SetStreamSelection((int)SourceReaderIndex.FirstAudioStream, true);
-            type = reader.GetCurrentMediaType((int)SourceReaderIndex.FirstAudioStream);
+            // Clips with separate tracks: export the full mix, which is the first track in the file.
+            var mix = Mp4AudioTracks.ReaderIndexes(reader) is [var first, ..] ? first : (int)SourceReaderIndex.FirstAudioStream;
+            reader.SetStreamSelection(mix, true);
+            type = reader.GetCurrentMediaType(mix);
             long bytes = 0;
             while (true)
             {
-                var sample = reader.ReadSample((int)SourceReaderIndex.FirstAudioStream, SourceReaderControlFlag.None, out _, out var flags, out var timestamp);
+                var sample = reader.ReadSample(mix, SourceReaderControlFlag.None, out _, out var flags, out var timestamp);
                 using (sample)
                 {
                     if (flags.HasFlag(SourceReaderFlag.Error)) break;

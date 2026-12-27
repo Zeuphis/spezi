@@ -2,7 +2,7 @@
 
 Spezi is a lightweight Windows app for saving gameplay clips and recording full sessions. Everything stays on your PC: no account, no cloud, and the core features work offline.
 
-Video is H.264 with one AAC audio track. Spezi prefers a hardware encoder (NVIDIA, AMD, then Intel); software encoding is available only if you turn it on, because it uses much more CPU.
+Video is H.264 with AAC audio: one mixed track, or optional separate tracks for editing. Spezi prefers a hardware encoder (NVIDIA, AMD, then Intel); software encoding is available only if you turn it on, because it uses much more CPU.
 
 ## Features
 
@@ -10,7 +10,7 @@ Video is H.264 with one AAC audio track. Spezi prefers a hardware encoder (NVIDI
 - **Recording** – start and stop a continuous session with a hotkey or the Record button, with a live timer. Replay and a session share one capture and one encoder.
 - **Automatic replay** – optionally starts replay as soon as Spezi launches (e.g. with Windows), with or without a game, and keeps it running until you turn it off.
 - **Gallery** – the latest clip is shown large at the top, game filter chips (*All* plus one per game with counts), a 3-column grid with time, game name and duration, and pages of 12 clips. Search by filename or game, sort newest/oldest. Click a tile to play it in your default video player; right-click for Open, Rename, Open folder and Delete.
-- **Audio** – all system audio or only selected apps (e.g. the game and Discord; app-only capture needs Windows build 20348+), plus an optional microphone. Per-source volume and level meters. The microphone is mono by default (centered in both channels); turn **Mono** off to keep its channels as captured.
+- **Audio** – all system audio or only selected apps (e.g. the game and Discord; app-only capture needs Windows build 20348+), plus an optional microphone. Per-source volume and level meters. The microphone is mono by default (centered in both channels); turn **Mono** off to keep its channels as captured. **Separate audio tracks** (off by default) keeps the full mix as track 1 and adds apps or system audio, voice chat (Discord, TeamSpeak; needs *Selected apps only*) and microphone as their own tracks. The last track repeats the full mix (same data, no extra size), because Windows Media Player always picks the last one.
 - **Game folders** – clips are sorted into one folder per detected game; clips without a game go into *General*.
 - **Tray** – closing the window keeps Spezi running in the system tray (Open Spezi / Exit). Optional start with Windows.
 - **Updates** – an optional check for a new GitHub release once per start, and a *Check for updates* link at the bottom of Settings. Updates are downloaded over HTTPS and run only after the SHA-256 checksum matches.

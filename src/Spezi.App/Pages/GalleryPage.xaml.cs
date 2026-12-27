@@ -138,8 +138,6 @@ public partial class GalleryPage : System.Windows.Controls.UserControl
                 .OrderBy(file => file.LastWriteTimeUtc);
             if (newestFirst)
                 files = files.OrderByDescending(file => file.LastWriteTimeUtc);
-            Favorites.Prune(directory);
-            ClipNotes.Prune(directory);
             return files.Take(400).Select(file => new ClipRow(file, directory)
             {
                 IsFavorite = Favorites.Contains(directory, file.FullName),
@@ -495,6 +493,7 @@ public partial class GalleryPage : System.Windows.Controls.UserControl
                     if (File.Exists(path)) continue;
                     deleted++;
                     Favorites.Set(root, path, false);
+                    ClipNotes.Set(root, path, null);
                     try { File.Delete(thumbnail); File.Delete(thumbnail + ".duration"); } catch (IOException) { } catch (UnauthorizedAccessException) { }
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException)
@@ -599,6 +598,7 @@ public partial class GalleryPage : System.Windows.Controls.UserControl
             return;
         File.Delete(row.Path);
         Favorites.Set(_controller.Settings.OutputDirectory, row.Path, false);
+        ClipNotes.Set(_controller.Settings.OutputDirectory, row.Path, null);
         RefreshList(keepPage: true);
     }
 

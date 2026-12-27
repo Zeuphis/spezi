@@ -8,6 +8,8 @@ namespace Spezi.Core.Recording;
 internal sealed class EncodedPacket
 {
     public bool IsAudio { get; init; }
+    // Audio track index (see AudioTrackLayout); 0 is the full mix.
+    public int Track { get; init; }
     public bool IsKeyframe { get; init; }
     public long Timestamp { get; init; }
     public long Duration { get; init; }
