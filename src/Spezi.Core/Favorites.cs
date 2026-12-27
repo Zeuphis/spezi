@@ -4,6 +4,8 @@ namespace Spezi.Core;
 
 // Favorite clips, keyed by path relative to the clip folder. Stored in
 // %LocalAppData%\Spezi\favorites.json; video files are never touched.
+// Entries of missing files are kept on purpose: they may belong to another clip folder or an
+// unplugged drive, and dropping them would expose those clips to the automatic cleanup.
 public static class Favorites
 {
     static readonly object Gate = new();
@@ -49,17 +51,6 @@ public static class Favorites
         lock (Gate)
         {
             if (Keys().Remove(Key(root, from))) { Keys().Add(Key(root, to)); Save(); }
-        }
-    }
-
-    // Drops entries whose file no longer exists (deleted or renamed outside Spezi).
-    public static void Prune(string root)
-    {
-        if (!Directory.Exists(root)) return;
-        lock (Gate)
-        {
-            var removed = Keys().RemoveWhere(key => !File.Exists(Path.Combine(root, key)));
-            if (removed > 0) Save();
         }
     }
 

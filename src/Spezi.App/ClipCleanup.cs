@@ -6,7 +6,8 @@ namespace Spezi.App;
 
 // Optional automatic cleanup: moves clips older than N days to the Recycle Bin.
 // Runs off the UI thread at startup and at most once per day afterwards (checked when a clip is saved);
-// no timer of its own. Favorites are never deleted.
+// no timer of its own. Favorites, renamed clips and
+// videos that Spezi did not create are never deleted.
 static class ClipCleanup
 {
     static readonly string StampPath = Path.Combine(AppLog.DataDirectory, "cleanup-last-run.txt");
@@ -32,7 +33,7 @@ static class ClipCleanup
     static void TrimToSize(string root, long limit)
     {
         if (!Directory.Exists(root)) return;
-        var files = ClipLibrary.VideoFiles(root).Select(path => new FileInfo(path)).Where(file => file.Exists).ToList();
+        var files = ClipLibrary.VideoFiles(root).Where(ClipLibrary.IsSpeziClip).Select(path => new FileInfo(path)).Where(file => file.Exists).ToList();
         var total = files.Sum(file => file.Length);
         if (total <= limit) return;
         int deleted = 0;
@@ -102,7 +103,7 @@ static class ClipCleanup
         if (!Directory.Exists(root)) return;
         var cutoff = DateTime.Now.AddDays(-days);
         int deleted = 0, kept = 0;
-        foreach (var path in ClipLibrary.VideoFiles(root).ToList())
+        foreach (var path in ClipLibrary.VideoFiles(root).Where(ClipLibrary.IsSpeziClip).ToList())
         {
             var file = new FileInfo(path);
             if (!file.Exists || file.LastWriteTime >= cutoff) continue;

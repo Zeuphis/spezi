@@ -64,19 +64,6 @@ public static class ClipNotes
         }
     }
 
-    // Drops notes whose clip no longer exists (deleted or renamed outside Spezi).
-    public static void Prune(string root)
-    {
-        if (!Directory.Exists(root)) return;
-        lock (Gate)
-        {
-            var notes = Notes();
-            var gone = notes.Keys.Where(key => !File.Exists(Path.Combine(root, key))).ToList();
-            foreach (var key in gone) notes.Remove(key);
-            if (gone.Count > 0) Save();
-        }
-    }
-
     static void Save()
     {
         try

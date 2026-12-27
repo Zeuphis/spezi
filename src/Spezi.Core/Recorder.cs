@@ -81,7 +81,7 @@ public sealed partial class Recorder : IDisposable
     public void StartReplay(RecordingRequest request)
     {
         if (GetSnapshot().AudioTestActive) StopAudioTest();
-        lock (_gate)
+        StartGuarded(() =>
         {
             EnsureCompatible(request);
             _request = request;
@@ -91,7 +91,7 @@ public sealed partial class Recorder : IDisposable
             _replayGameTitle = request.GameTitle;
             _gameLastSeen = _clock?.Now() ?? 0;
             _replayEnabled = true;
-        }
+        });
         Raise(NoticeKind.ReplayStarted, $"Replay is on. Clip length: {AppSettings.ReplayDurationText(request.Settings.ReplaySeconds)}");
     }
 
@@ -167,9 +167,15 @@ public sealed partial class Recorder : IDisposable
     public void StartSession(RecordingRequest request)
     {
         if (GetSnapshot().AudioTestActive) StopAudioTest();
-        lock (_gate)
+        var started = false;
+        StartGuarded(() =>
         {
             EnsureCompatible(request);
+            if (!_sessionEnabled)
+            {
+                _diskWarned = false;
+                EnsureSessionDisk(request.Settings.OutputDirectory, starting: true);
+            }
             _request = request;
             if (!_pipeline)
                 StartPipeline(request);
@@ -184,9 +190,10 @@ public sealed partial class Recorder : IDisposable
             _sessionEnabled = true;
             _sessionStart = _clock?.Now() ?? 0;
             _videoEncoder?.RequestKeyframe();
-            _diskWarned = false;
-        }
-        Raise(NoticeKind.SessionStarted, "Recording started.");
+            started = true;
+        });
+        if (started)
+            Raise(NoticeKind.SessionStarted, "Recording started.");
     }
 
     public Task<string?> StopSessionAsync()
@@ -340,6 +347,34 @@ public sealed partial class Recorder : IDisposable
         get { lock (_gate) return _pipeline && !_audioTest; }
     }
 
+    // Runs a start under the gate. When the pipeline fails halfway, everything it already
+    // started (microphone, encoders) is stopped again. That happens outside the gate,
+    // because stopping joins threads whose callbacks take the gate.
+    void StartGuarded(Action start)
+    {
+        var halfStarted = false;
+        try
+        {
+            lock (_gate)
+            {
+                try { start(); }
+                catch
+                {
+                    // Also true when the pipeline runs but creating the session failed: nobody would stop it.
+                    halfStarted = _pipeline
+                        ? !_replayEnabled && !_sessionEnabled && !_audioTest
+                        : _graphics != null || _videoEncoder != null || _audioEncoder != null || _pump != null;
+                    throw;
+                }
+            }
+        }
+        catch
+        {
+            if (halfStarted) StopPipeline();
+            throw;
+        }
+    }
+
     void StartPipeline(RecordingRequest request)
     {
         EnsureWritable(request.Settings.OutputDirectory);
@@ -468,7 +503,7 @@ public sealed partial class Recorder : IDisposable
                     session.SetTypes(currentVideoType, _audioEncoder?.OutputType);
                 session.Write(packet);
                 if (directory != null && packet.IsKeyframe)
-                    EnsureDisk(directory, starting: false);
+                    EnsureSessionDisk(directory, starting: false);
             }
             catch (Exception ex)
             {
@@ -517,10 +552,11 @@ public sealed partial class Recorder : IDisposable
     void OnSourceClosed()
     {
         Raise(NoticeKind.CaptureSourceLost, "The capture source is no longer available. The window was closed or the display was disconnected.");
+        // Replay first: the session stop then shuts the pipeline down, because nothing else needs it.
+        if (_replayEnabled)
+            StopReplay();
         if (_sessionEnabled)
             _ = StopSessionAsync();
-        else if (_replayEnabled)
-            StopReplay();
     }
 
     void EnsureCompatible(RecordingRequest request)
@@ -558,26 +594,39 @@ public sealed partial class Recorder : IDisposable
         }
     }
 
-    void EnsureDisk(string directory, bool starting)
+    // Session parts are written to the local session folder first and copied to the clip
+    // folder at the end, so both drives need free space.
+    void EnsureSessionDisk(string directory, bool starting)
+    {
+        if (EnsureDisk(_sessionRoot, starting) && !SameDrive(_sessionRoot, directory))
+            EnsureDisk(directory, starting);
+    }
+
+    static bool SameDrive(string a, string b) => string.Equals(
+        Path.GetPathRoot(Path.GetFullPath(a)), Path.GetPathRoot(Path.GetFullPath(b)), StringComparison.OrdinalIgnoreCase);
+
+    // False when the disk is full and the running session is being stopped.
+    bool EnsureDisk(string directory, bool starting)
     {
         var root = Path.GetPathRoot(Path.GetFullPath(directory));
         if (string.IsNullOrWhiteSpace(root))
-            return;
+            return true;
         var free = new DriveInfo(root).AvailableFreeSpace;
         if (free < 1024L * 1024 * 1024)
         {
             if (starting)
-                throw new InvalidOperationException("There is not enough disk space to record. At least 1 GB of free space is required.");
-            Raise(NoticeKind.DiskFull, "The disk is full. The recording was saved and stopped.");
+                throw new InvalidOperationException($"There is not enough disk space on {root} to record. At least 1 GB of free space is required.");
+            Raise(NoticeKind.DiskFull, $"Drive {root} is almost full. The recording is being stopped and saved.");
             _ = StopSessionAsync();
-            return;
+            return false;
         }
 
         if (free < 8L * 1024 * 1024 * 1024 && !_diskWarned)
         {
             _diskWarned = true;
-            Raise(NoticeKind.DiskLow, "Disk space is running low. Less than 8 GB is available.");
+            Raise(NoticeKind.DiskLow, $"Disk space on {root} is running low. Less than 8 GB is available.");
         }
+        return true;
     }
 
     void Raise(NoticeKind kind, string message, string? path = null) =>

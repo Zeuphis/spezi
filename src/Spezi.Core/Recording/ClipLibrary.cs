@@ -6,6 +6,14 @@ public static class ClipLibrary
 {
     static readonly Regex LegacyName = new(@"^(?<game>.+)_(?:Clip|Aufnahme|Recording|Session|Wiederhergestellt|Recovered)_(?:\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(?:-\d{3})?(?:_[0-9a-f]{12,32})?|\d{8}_\d{6}(?:_\d{3})?(?:_[0-9a-f]{12,32})?)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    // "_discord" is the suffix of the Discord export, optionally numbered.
+    static readonly Regex ExportSuffix = new(@"_discord(?:[ _-]?\(?\d+\)?)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    // True only for file names Spezi generates. Automatic deletion relies on this, so other
+    // videos in the clip folder (and clips the user renamed) are never touched by it.
+    public static bool IsSpeziClip(string path) =>
+        LegacyName.IsMatch(ExportSuffix.Replace(Path.GetFileNameWithoutExtension(path), ""));
+
     public static string GameDirectory(string root, string? gameTitle)
     {
         var game = string.IsNullOrWhiteSpace(gameTitle) || gameTitle.Equals("Spezi", StringComparison.OrdinalIgnoreCase)
