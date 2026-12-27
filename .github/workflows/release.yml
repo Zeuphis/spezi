@@ -84,8 +84,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          Write-Host "== gh release create $env:RELEASE_TAG"
-          gh release create "$env:RELEASE_TAG" --title "Spezi $env:RELEASE_TAG" --notes "See CHANGELOG.md" `
-            installer/Spezi-Setup.exe installer/Spezi-Setup.exe.sha256 `
-            updater/Spezi-Updater.exe updater/Spezi-Updater.exe.sha256
-          if ($LASTEXITCODE -ne 0) { throw "gh release create failed ($LASTEXITCODE)" }
+          $files = 'installer/Spezi-Setup.exe', 'installer/Spezi-Setup.exe.sha256', 'updater/Spezi-Updater.exe', 'updater/Spezi-Updater.exe.sha256'
+          # A release published on the GitHub website creates the tag itself: only add the files then.
+          gh release view "$env:RELEASE_TAG" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "== gh release upload $env:RELEASE_TAG"
+            gh release upload "$env:RELEASE_TAG" $files --clobber
+          } else {
+            Write-Host "== gh release create $env:RELEASE_TAG"
+            gh release create "$env:RELEASE_TAG" --title "Spezi $env:RELEASE_TAG" --notes "See CHANGELOG.md" $files
+          }
+          if ($LASTEXITCODE -ne 0) { throw "publishing the release failed ($LASTEXITCODE)" }
