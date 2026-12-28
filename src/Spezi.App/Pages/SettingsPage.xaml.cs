@@ -234,7 +234,7 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
         PushToTalkKeyBox.IsEnabled = settings.RecordMicrophone && settings.PushToTalk;
         SeparateTracksBox.IsChecked = settings.SeparateAudioTracks;
         BetaBox.IsChecked = settings.WantsBetaUpdates(AppVersion.Current);
-        SeparateTracksText.Text = "For editing: track 1 is always the full mix, then apps or system audio, voice chat and microphone on their own tracks. The last track repeats the mix for Windows players. "
+        SeparateTracksText.Text = "For editing, also in the Trim tab: track 1 is always the full mix, then apps or system audio, voice chat and microphone on their own tracks. The last track repeats the mix for Windows players. "
             + "Voice chat is separate only with \u201CSelected apps only\u201D. Applies the next time replay or recording starts.";
         ReplayDuration.Seconds = settings.ReplaySeconds;
         ReplayMemoryText.Text = AppSettings.ReplayMemoryText(settings.ReplaySeconds, settings.VideoBitrateKbps);
@@ -600,6 +600,7 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
     {
         if (_loading) return;
         _controller.Settings.SeparateAudioTracks = SeparateTracksBox.IsChecked == true;
+        _controller.Settings.SeparateTracksDefaultApplied = true;
         _controller.Save();
     }
 

@@ -10,7 +10,13 @@ public class AudioTrackLayoutTests
     static string Tracks(AppSettings s) => string.Join(",", AudioTrackLayout.Resolve(s));
 
     [Fact]
-    public void OffByDefault() => Assert.Equal("Mix", Tracks(new AppSettings { RecordMicrophone = true }));
+    public void OnByDefaultAndSwitchedOffForGood()
+    {
+        Assert.Equal("Mix,Apps,Microphone", Tracks(new AppSettings { RecordMicrophone = true }));
+        // 1.6.0 stored "off" because that was the default; it is switched on once, a later choice stays.
+        Assert.True(SettingsStore.Deserialize("""{"SeparateAudioTracks":false}""").SeparateAudioTracks);
+        Assert.False(SettingsStore.Deserialize("""{"SeparateAudioTracks":false,"SeparateTracksDefaultApplied":true}""").SeparateAudioTracks);
+    }
 
     [Theory]
     [InlineData(AudioCaptureMode.System, true, true, "Mix,Apps,Microphone")]

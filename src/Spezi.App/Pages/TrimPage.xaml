@@ -1,0 +1,145 @@
+<UserControl x:Class="Spezi.App.TrimPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Spezi.App"
+             Focusable="True" FocusVisualStyle="{x:Null}">
+  <UserControl.Resources>
+    <DataTemplate x:Key="ClipTile">
+      <Button Click="ChooseClip" Cursor="Hand" Background="Transparent" BorderThickness="0" Padding="0" Margin="0,0,8,0" ToolTip="{Binding DetailText}" AutomationProperties.Name="{Binding DisplayName}" FocusVisualStyle="{StaticResource FocusVisual}">
+        <Button.Template>
+          <ControlTemplate TargetType="Button">
+            <Grid Width="96" Height="54" Background="#181C21">
+              <Grid.Clip><RectangleGeometry Rect="0,0,96,54" RadiusX="6" RadiusY="6"/></Grid.Clip>
+              <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
+              <Border x:Name="Shade" Background="#1E2126" Opacity="0.45"/>
+              <TextBlock Text="{Binding DurationText}" FontSize="10" FontWeight="SemiBold" Foreground="White" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,6,3"/>
+              <Border x:Name="Frame" CornerRadius="6" BorderThickness="2" BorderBrush="Transparent"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Shade" Property="Opacity" Value="0.1"/></Trigger>
+              <DataTrigger Binding="{Binding IsCurrent}" Value="True"><Setter TargetName="Shade" Property="Opacity" Value="0"/><Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Accent}"/></DataTrigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Button.Template>
+      </Button>
+    </DataTemplate>
+    <DataTemplate x:Key="ClipLine">
+      <Button Click="ChooseClip" Style="{StaticResource SideItem}" HorizontalContentAlignment="Stretch" Padding="28,5,8,5" Tag="{Binding CurrentTag}" ToolTip="{Binding DetailText}" AutomationProperties.Name="{Binding DisplayName}">
+        <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <Grid Width="48" Height="27" Background="#181C21"><Grid.Clip><RectangleGeometry Rect="0,0,48,27" RadiusX="4" RadiusY="4"/></Grid.Clip><Image Source="{Binding Thumbnail}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Grid>
+          <TextBlock Grid.Column="1" Text="{Binding ShortText}" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="10,0,0,0"/>
+        </Grid>
+      </Button>
+    </DataTemplate>
+    <Style x:Key="TrimTool" TargetType="Button" BasedOn="{StaticResource PlainIcon}">
+      <Setter Property="Width" Value="44"/>
+      <Setter Property="Height" Value="44"/>
+      <Setter Property="Focusable" Value="False"/>
+    </Style>
+    <Style x:Key="PanelChoice" TargetType="Button" BasedOn="{StaticResource SideItem}">
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    </Style>
+  </UserControl.Resources>
+  <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+
+    <!-- Wide layout: game folders with their clips -->
+    <Border x:Name="FolderSide" Width="252" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0" Padding="12,16" Visibility="Collapsed">
+      <DockPanel>
+        <Button DockPanel.Dock="Bottom" Style="{StaticResource SideItem}" Click="AddVideo" AutomationProperties.Name="Add video">
+          <StackPanel Orientation="Horizontal"><local:LineIcon Width="16" Height="16" Data="M12,5 V19 M5,12 H19"/><TextBlock Text="Add video" FontSize="13" Margin="10,0,0,0"/></StackPanel>
+        </Button>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel x:Name="FolderList"/></ScrollViewer>
+      </DockPanel>
+    </Border>
+
+    <Grid Grid.Column="1" x:Name="Main" Margin="18,14,18,10">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+
+      <!-- Small window: the selected clips -->
+      <Grid x:Name="Strip" Margin="0,0,0,12">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <ScrollViewer x:Name="StripScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" PreviewMouseWheel="ScrollStrip">
+          <ItemsControl x:Name="StripList" ItemTemplate="{StaticResource ClipTile}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl>
+        </ScrollViewer>
+        <Button Grid.Column="1" Style="{StaticResource TrimTool}" Height="54" Click="AddVideo" ToolTip="Add video" AutomationProperties.Name="Add video"><local:LineIcon Width="20" Height="20" Data="M12,5 V19 M5,12 H19"/></Button>
+      </Grid>
+
+      <StackPanel x:Name="EmptyState" Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="280" Visibility="Collapsed">
+        <local:LineIcon Width="34" Height="34" Data="M8.6,6 A2.6,2.6 0 1 1 3.4,6 A2.6,2.6 0 1 1 8.6,6 M8.6,18 A2.6,2.6 0 1 1 3.4,18 A2.6,2.6 0 1 1 8.6,18 M8.2,7.6 L20,17 M8.2,16.4 L20,7"/>
+        <TextBlock Text="Choose a clip" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,14,0,0"/>
+        <TextBlock Text="Pick one above, select clips in the Gallery, or add any video." Foreground="{StaticResource Muted}" FontSize="12.5" TextAlignment="Center" Margin="0,6,0,0"/>
+      </StackPanel>
+
+      <!-- Preview -->
+      <Border x:Name="PreviewFrame" Grid.Row="1" Background="#14171B" CornerRadius="12" SizeChanged="PreviewSized">
+        <Grid>
+          <MediaElement x:Name="Player" LoadedBehavior="Manual" UnloadedBehavior="Manual" ScrubbingEnabled="True" IsMuted="True" Stretch="Uniform" MediaOpened="PlayerOpened" MediaFailed="PlayerFailed" MediaEnded="PlayerEnded"/>
+          <TextBlock x:Name="PreviewNote" Visibility="Collapsed" Foreground="{StaticResource Muted}" FontSize="12.5" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="300"/>
+          <Border x:Name="RestoredNote" Visibility="Collapsed" Background="#E61B2026" CornerRadius="6" Padding="10,5" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,10,0,0"><TextBlock Text="Edit restored" FontSize="12" Foreground="White"/></Border>
+        </Grid>
+      </Border>
+
+      <Grid x:Name="Transport" Grid.Row="2" Height="44">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <TextBlock VerticalAlignment="Center" TextWrapping="NoWrap"><Run x:Name="NowText" FontSize="17" FontWeight="SemiBold" Text="0:00.0"/><Run x:Name="TotalText" Foreground="{StaticResource Muted}" Text=" / 0:00"/></TextBlock>
+        <StackPanel Grid.Column="1" Orientation="Horizontal">
+          <Button Style="{StaticResource TrimTool}" Click="StepBack" ToolTip="One frame back (←)" AutomationProperties.Name="One frame back"><local:LineIcon Width="24" Height="24" Data="M14.5,7 L9.5,12 L14.5,17"/></Button>
+          <Button x:Name="PlayButton" Style="{StaticResource TrimTool}" Click="TogglePlay" ToolTip="Play (Space)" AutomationProperties.Name="Play"><local:LineIcon x:Name="PlayIcon" Width="26" Height="26" Filled="True" Data="M7,4 L19,12 L7,20 Z"/></Button>
+          <Button Style="{StaticResource TrimTool}" Click="StepForward" ToolTip="One frame forward (→)" AutomationProperties.Name="One frame forward"><local:LineIcon Width="24" Height="24" Data="M9.5,7 L14.5,12 L9.5,17"/></Button>
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,-12,0">
+          <Button x:Name="UndoButton" Style="{StaticResource TrimTool}" Click="Undo" ToolTip="Undo (Ctrl+Z)" AutomationProperties.Name="Undo"><local:LineIcon Width="20" Height="20" Data="M5,9 H14.5 A5,5 0 0 1 14.5,19 H8 M8.5,5.5 L5,9 L8.5,12.5"/></Button>
+          <Button x:Name="RedoButton" Style="{StaticResource TrimTool}" Click="Redo" ToolTip="Redo (Ctrl+Y)" AutomationProperties.Name="Redo"><local:LineIcon Width="20" Height="20" Data="M19,9 H9.5 A5,5 0 0 0 9.5,19 H16 M15.5,5.5 L19,9 L15.5,12.5"/></Button>
+        </StackPanel>
+      </Grid>
+
+      <Grid x:Name="TimelineRow" Grid.Row="3" Margin="0,2,0,4">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <StackPanel x:Name="LaneButtons" Margin="-8,83,0,0"/>
+        <local:TrimTimeline x:Name="Timeline" Grid.Column="1" VerticalAlignment="Top" AutomationProperties.Name="Timeline"/>
+      </Grid>
+
+      <Grid x:Name="Tools" Grid.Row="4" Height="48">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <StackPanel Orientation="Horizontal" Margin="-12,0,0,0">
+          <Button Style="{StaticResource TrimTool}" Click="StartHere" ToolTip="Start here (I)" AutomationProperties.Name="Start here"><local:LineIcon Width="20" Height="20" Data="M9,4 H5 V20 H9 M19,12 H10 M13,9 L10,12 L13,15"/></Button>
+          <Button x:Name="SplitButton" Style="{StaticResource TrimTool}" Click="Split" ToolTip="Split here (S)" AutomationProperties.Name="Split here"><local:LineIcon Width="20" Height="20" Data="M8.6,6 A2.6,2.6 0 1 1 3.4,6 A2.6,2.6 0 1 1 8.6,6 M8.6,18 A2.6,2.6 0 1 1 3.4,18 A2.6,2.6 0 1 1 8.6,18 M8.2,7.6 L20,17 M8.2,16.4 L20,7"/></Button>
+          <Button x:Name="SceneButton" Style="{StaticResource TrimTool}" Click="ToggleScene" ToolTip="Remove scene (Del)" AutomationProperties.Name="Remove scene"><local:LineIcon x:Name="SceneIcon" Width="20" Height="20"/></Button>
+          <Button Style="{StaticResource TrimTool}" Click="EndHere" ToolTip="End here (O)" AutomationProperties.Name="End here"><local:LineIcon Width="20" Height="20" Data="M15,4 H19 V20 H15 M5,12 H14 M11,9 L14,12 L11,15"/></Button>
+        </StackPanel>
+        <TextBlock Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" TextWrapping="NoWrap" Margin="0,0,8,0"><Run x:Name="LengthText" FontSize="15" FontWeight="SemiBold"/><Run x:Name="SizeText" FontSize="12" Foreground="{StaticResource Muted}"/></TextBlock>
+        <Button x:Name="SaveButton" Grid.Column="2" Style="{StaticResource TrimTool}" Margin="0,0,-12,0" Foreground="{DynamicResource Accent}" Click="OpenSave" ToolTip="Save (Ctrl+S)" AutomationProperties.Name="Save"><local:LineIcon Width="23" Height="23" Thickness="1.8" Data="M12,4 V14 M8,10.5 L12,14.5 L16,10.5 M5,19.5 H19"/></Button>
+      </Grid>
+
+      <Grid x:Name="StatusRow" Grid.Row="5" Visibility="Collapsed" Margin="0,2,0,4">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <ProgressBar x:Name="SaveProgress" Grid.ColumnSpan="2" Height="3" Maximum="1" BorderThickness="0" Background="{StaticResource Line}" Foreground="{DynamicResource Accent}" Margin="0,0,0,6" AutomationProperties.Name="Saving"/>
+        <TextBlock x:Name="StatusText" Grid.Row="1" FontSize="12" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+        <Button x:Name="StatusButton" Grid.Row="1" Grid.Column="1" Style="{StaticResource LinkButton}" Click="StatusAction" Margin="12,0,0,0"/>
+      </Grid>
+
+      <Popup x:Name="SavePanel" PlacementTarget="{Binding ElementName=SaveButton}" Placement="Top" HorizontalOffset="-256" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+        <Border Width="300" Background="{StaticResource Card}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="12" Padding="8" TextElement.Foreground="{StaticResource Ink}" TextElement.FontFamily="Segoe UI">
+          <StackPanel>
+            <Button x:Name="SaveNewButton" Style="{StaticResource PanelChoice}" Click="SaveNew"><StackPanel><TextBlock Text="Save as new clip" FontSize="13" FontWeight="SemiBold"/><TextBlock Text="The original stays as it is." FontSize="11.5" Foreground="{StaticResource Muted}" Margin="0,2,0,0"/></StackPanel></Button>
+            <Button x:Name="ReplaceButton" Style="{StaticResource PanelChoice}" Click="SaveReplacing"><StackPanel><TextBlock Text="Replace original" FontSize="13" FontWeight="SemiBold"/><TextBlock Text="The original goes to the Recycle Bin." FontSize="11.5" Foreground="{StaticResource Muted}" Margin="0,2,0,0"/></StackPanel></Button>
+            <Border Height="1" Background="{StaticResource Line}" Margin="12,6"/>
+            <CheckBox x:Name="ExactBox" Margin="12,6,12,2" Checked="ExactChanged" Unchecked="ExactChanged" Content="Exact cut" Foreground="{StaticResource Ink}"/>
+            <TextBlock x:Name="ExactText" FontSize="11.5" Foreground="{StaticResource Muted}" Margin="12,2,12,8"/>
+          </StackPanel>
+        </Border>
+      </Popup>
+
+      <Popup x:Name="VolumePanel" Placement="Right" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+        <Border Background="{StaticResource Card}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="10" Padding="12,8" TextElement.Foreground="{StaticResource Ink}" TextElement.FontFamily="Segoe UI">
+          <StackPanel Orientation="Horizontal"><Slider x:Name="VolumeSlider" Width="150" Minimum="0" Maximum="2" SmallChange="0.05" LargeChange="0.1" VerticalAlignment="Center" ValueChanged="VolumeMoved" PreviewMouseLeftButtonUp="VolumeDone" LostKeyboardFocus="VolumeDone" AutomationProperties.Name="Track volume"/><TextBlock x:Name="VolumeText" Width="44" TextAlignment="Right" FontSize="12" VerticalAlignment="Center"/></StackPanel>
+        </Border>
+      </Popup>
+    </Grid>
+  </Grid>
+</UserControl>

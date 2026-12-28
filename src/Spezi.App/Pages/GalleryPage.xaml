@@ -55,6 +55,7 @@
     </Style>
     <ContextMenu x:Key="ClipMenu" x:Shared="False" DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}" Placement="Bottom">
       <MenuItem Header="Open in default player" Click="Play"/>
+      <MenuItem Header="Trim" Click="Trim"/>
       <MenuItem Header="Rename" InputGestureText="F2" Click="Rename"/>
       <MenuItem Header="Edit note" Click="EditNote"/>
       <MenuItem Header="Open folder" Click="OpenItem"/>
@@ -101,6 +102,7 @@
         </Button>
         <UniformGrid Rows="1" Margin="-6,8,-6,0">
           <Button Style="{StaticResource PlainIcon}" Content="&#xE768;" Click="PlayDetail" ToolTip="Play" AutomationProperties.Name="Play"/>
+          <Button Style="{StaticResource PlainIcon}" Content="&#xE8C6;" Click="Trim" ToolTip="Trim" AutomationProperties.Name="Trim this clip"/>
           <Button Style="{StaticResource PlainIcon}" Click="ToggleFavorite" ToolTip="Favorite" AutomationProperties.Name="Favorite this clip">
             <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="16"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Text" Value="&#xE734;"/><Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/><Style.Triggers><DataTrigger Binding="{Binding IsFavorite}" Value="True"><Setter Property="Text" Value="&#xE735;"/><Setter Property="Foreground" Value="{DynamicResource Accent}"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
           </Button>
@@ -162,9 +164,10 @@
         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <TextBlock x:Name="SelectionText" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
         <StackPanel Grid.Column="1" Orientation="Horizontal">
-          <Button Style="{StaticResource GalleryButton}" Width="Auto" Click="FavoriteSelected" AutomationProperties.Name="Favorite selected clips"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE734;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/><TextBlock x:Name="SelectionFavoriteText" Text="Favorite" FontSize="11.5" Margin="6,0,0,0" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/></StackPanel></Button>
-          <Button Style="{StaticResource GalleryButton}" Width="Auto" Margin="8,0,0,0" Click="OpenSelectedFolders" AutomationProperties.Name="Open folder of selected clips"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE838;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/><TextBlock Text="Open folder" FontSize="11.5" Margin="6,0,0,0" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/></StackPanel></Button>
-          <Button Style="{StaticResource GalleryButton}" Width="Auto" Margin="8,0,0,0" Click="DeleteSelected" AutomationProperties.Name="Delete selected clips"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Foreground="{StaticResource Warn}"/><TextBlock Text="Delete" FontSize="11.5" Margin="6,0,0,0" Foreground="{StaticResource Warn}"/></StackPanel></Button>
+          <Button Style="{StaticResource GalleryButton}" Click="TrimSelected" ToolTip="Trim" AutomationProperties.Name="Trim selected clips"><TextBlock Text="&#xE8C6;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/></Button>
+          <Button x:Name="SelectionFavoriteButton" Style="{StaticResource GalleryButton}" Margin="8,0,0,0" Click="FavoriteSelected" ToolTip="Favorite" AutomationProperties.Name="Favorite selected clips"><TextBlock Text="&#xE734;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/></Button>
+          <Button Style="{StaticResource GalleryButton}" Margin="8,0,0,0" Click="OpenSelectedFolders" ToolTip="Open folder" AutomationProperties.Name="Open folder of selected clips"><TextBlock Text="&#xE838;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/></Button>
+          <Button Style="{StaticResource GalleryButton}" Margin="8,0,0,0" Click="DeleteSelected" ToolTip="Delete" AutomationProperties.Name="Delete selected clips"><TextBlock Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="{StaticResource Warn}"/></Button>
           <Button Style="{StaticResource GalleryButton}" Margin="8,0,0,0" Background="Transparent" BorderThickness="0" Click="ClearSelection" ToolTip="Clear selection (Esc)" AutomationProperties.Name="Clear selection"><TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/></Button>
         </StackPanel>
       </Grid>

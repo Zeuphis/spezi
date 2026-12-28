@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Spezi.Tests" />
+    <InternalsVisibleTo Include="Spezi" Condition="'$(SpeziSelfTests)' == 'true'" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />

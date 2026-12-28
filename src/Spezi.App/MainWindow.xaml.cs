@@ -15,6 +15,9 @@ public partial class MainWindow : Window
     readonly CapturePage _capture;
     readonly GalleryPage _gallery;
     readonly SettingsPage _settings;
+    readonly TrimSession _trimSession = new();
+    readonly TrimRunner _trimRunner = new();
+    TrimPage? _trim;
     bool _exiting;
     bool _toldAboutTray;
     bool _editingHotkey;
@@ -27,6 +30,19 @@ public partial class MainWindow : Window
         _capture = new CapturePage(controller);
         _gallery = new GalleryPage(controller);
         _settings = new SettingsPage(controller);
+        _gallery.TrimRequested += paths =>
+        {
+            _trimSession.Chosen.Clear();
+            _trimSession.Chosen.AddRange(paths);
+            _trimSession.Current = paths[0];
+            CloseTrim();
+            ShowTrim(this, new RoutedEventArgs());
+        };
+        _trimRunner.Saved += (_, _, _) =>
+        {
+            _capture.RefreshClips();
+            if (Body.Content == _gallery) _gallery.NotifyLibraryChanged();
+        };
         _settings.HotkeyEditingChanged += editing =>
         {
             if (editing && IsActive) BeginHotkeyEdit();
@@ -182,6 +198,7 @@ public partial class MainWindow : Window
     void ShowCapture(object sender, RoutedEventArgs e)
     {
         Tabs.Visibility = Visibility.Visible;
+        CloseTrim();
         Body.Content = _capture;
         Mark(CaptureNav);
         _capture.Refresh();
@@ -191,13 +208,29 @@ public partial class MainWindow : Window
 
     void ShowGallery(object sender, RoutedEventArgs e)
     {
+        CloseTrim();
         Body.Content = _gallery;
         Mark(GalleryNav);
         _gallery.RefreshList();
     }
 
+    // Built when the tab is opened and dropped when it is left, so it costs nothing the rest of the time.
+    void ShowTrim(object sender, RoutedEventArgs e)
+    {
+        if (_trim != null) return;
+        Body.Content = _trim = new TrimPage(_controller, _trimSession, _trimRunner);
+        Mark(TrimNav);
+    }
+
+    void CloseTrim()
+    {
+        _trim?.Close();
+        _trim = null;
+    }
+
     void ShowSettings(object sender, RoutedEventArgs e)
     {
+        CloseTrim();
         Body.Content = _settings;
         Mark(SettingsNav);
         _settings.Reload();
@@ -205,7 +238,7 @@ public partial class MainWindow : Window
 
     void Mark(System.Windows.Controls.Button selected)
     {
-        foreach (var button in new[] { CaptureNav, GalleryNav, SettingsNav })
+        foreach (var button in new[] { CaptureNav, GalleryNav, TrimNav, SettingsNav })
             button.Tag = ReferenceEquals(button, selected) ? "on" : null;
     }
 
@@ -247,6 +280,8 @@ public partial class MainWindow : Window
         {
             e.Cancel = true;
             Hide();
+            // In the tray the player and its decoders are not needed; the edit is stored and comes back.
+            if (_trim != null) ShowCapture(this, new RoutedEventArgs());
             TrimWhenIdle();
             if (!_toldAboutTray)
             {
@@ -255,6 +290,8 @@ public partial class MainWindow : Window
             }
             return;
         }
+        CloseTrim();
+        _trimRunner.Dispose();
         _hotkeys.Dispose();
         _tray.Dispose();
         var toast = _toast; _toast = null; toast?.Close();

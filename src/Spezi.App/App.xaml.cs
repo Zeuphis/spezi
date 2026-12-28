@@ -145,6 +145,11 @@ public partial class App : System.Windows.Application
             Shutdown(SelfTest.RunWideLayout(e.Args[1]));
             return;
         }
+        if (e.Args.Length >= 2 && e.Args[0].Equals("--trim-test", StringComparison.OrdinalIgnoreCase))
+        {
+            Shutdown(SelfTest.RunTrim(e.Args[1]));
+            return;
+        }
 
         if (e.Args.Length >= 2 && e.Args[0].Equals("--gallery-design-test", StringComparison.OrdinalIgnoreCase))
         {
@@ -159,6 +164,14 @@ public partial class App : System.Windows.Application
         }
 
 #endif
+        if (e.Args.Length == 2 && e.Args[0] == TrimRunner.Argument)
+        {
+            // Child process of the Trim tab: saves one clip and exits, no window, no mutex.
+            var file = e.Args[1];
+            Shutdown(Task.Run(() => TrimRunner.RunExport(file)).GetAwaiter().GetResult());
+            return;
+        }
+
         if (e.Args.Length == 1 && e.Args[0] == AppController.DetectEncodersArgument)
         {
             // Child process of AppController.Encoders(): print and exit, no window, no mutex.
@@ -205,6 +218,13 @@ public partial class App : System.Windows.Application
         _controller.StartAutoReplay();
         ClipCleanup.RunIfDue(_controller.Settings, force: true);
         ClipCleanup.EnforceSizeLimit(_controller.Settings);
+        var library = _controller.Settings.OutputDirectory;
+        _ = Task.Run(() =>
+        {
+            // Only this instance may be saving, and it has just started: anything found is left over from a crash.
+            if (Spezi.Core.Trim.TrimFiles.CleanUp(library) is > 0 and var count) Spezi.Core.AppLog.Info($"Removed {count} unfinished trim files.");
+            Spezi.Core.Trim.TrimDrafts.CleanUp();
+        });
         _window.CheckForUpdatesOnStartup();
     }
 

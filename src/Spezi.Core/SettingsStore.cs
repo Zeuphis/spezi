@@ -30,7 +30,7 @@ public static class SettingsStore
             AppLog.Error("Settings could not be loaded. Defaults are used.", ex);
         }
 
-        var created = new AppSettings();
+        var created = new AppSettings { SeparateTracksDefaultApplied = true };
         created.Clamp();
         return created;
     }

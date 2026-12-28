@@ -392,6 +392,15 @@ public partial class GalleryPage : System.Windows.Controls.UserControl
         VideoLauncher.Open(row.Path, Window.GetWindow(this));
     }
 
+    internal event Action<IReadOnlyList<string>>? TrimRequested;
+
+    void Trim(object sender, RoutedEventArgs e) { if (RowOf(sender) is { Path.Length: > 0 } row) TrimRequested?.Invoke([row.Path]); }
+    void TrimSelected(object sender, RoutedEventArgs e)
+    {
+        var paths = SelectedRows().Select(row => row.Path).ToList();
+        if (paths.Count > 0) TrimRequested?.Invoke(paths);
+    }
+
     void PlayDetail(object sender, RoutedEventArgs e)
     {
         if (RowOf(sender) is { Path.Length: > 0 } row) VideoLauncher.Open(row.Path, Window.GetWindow(this));
@@ -434,7 +443,7 @@ public partial class GalleryPage : System.Windows.Controls.UserControl
         SelectionBar.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
         SelectionText.Text = count == 1 ? "1 clip selected" : $"{count} clips selected";
         var allFavorite = count > 0 && SelectedRows().All(r => r.IsFavorite);
-        SelectionFavoriteText.Text = allFavorite ? "Unfavorite" : "Favorite";
+        SelectionFavoriteButton.ToolTip = allFavorite ? "Unfavorite" : "Favorite";
     }
 
     List<ClipRow> SelectedRows() => _filtered.Where(r => _selected.Contains(r.Path)).ToList();
@@ -718,7 +727,7 @@ public partial class GalleryPage : System.Windows.Controls.UserControl
 
     public sealed class ClipRow : INotifyPropertyChanged
     {
-        static readonly Regex GeneratedName = new(@"^.+_(?<kind>Clip|Recording|Session|Aufnahme|Recovered|Wiederhergestellt)_(?:\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}|\d{8}_\d{6})(?:[-_]\d{3})?(?:_[0-9a-f]{12,32})?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        static readonly Regex GeneratedName = new(@"^.+_(?<kind>Clip|Recording|Session|Aufnahme|Recovered|Wiederhergestellt)_(?:\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}|\d{8}_\d{6})(?:[-_]\d{3})?(?:_[0-9a-f]{12,32})?(?<trim>_trim(?: \(\d+\))?)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         internal bool Visible;
         internal bool Loading;
         internal CancellationTokenSource? Pending;
@@ -759,7 +768,7 @@ public partial class GalleryPage : System.Windows.Controls.UserControl
                 "recovered" or "wiederhergestellt" => "Recovered recording",
                 _ => "Recording"
             };
-            DisplayName = generated.Success ? $"{kind} · {file.LastWriteTime:HH:mm}" : stem;
+            DisplayName = generated.Success ? $"{(generated.Groups["trim"].Success ? "Trimmed" : kind)} · {file.LastWriteTime:HH:mm}" : stem;
             SizeText = file.Length < 1024 * 1024
                 ? $"{file.Length / 1024.0:0} KB"
                 : $"{file.Length / 1024.0 / 1024.0:0.0} MB";
