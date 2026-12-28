@@ -22,7 +22,7 @@ jobs:
             $p = Start-Process out/Spezi.exe -ArgumentList "--$test","shots/$test" -PassThru
             if (!$p.WaitForExit(240000)) { $p.Kill(); $failed = $true; "FAIL $test did not finish" }
             if (Test-Path "shots/$test/result.txt") { Get-Content "shots/$test/result.txt" }
-            if ($p.ExitCode) { $failed = $true; Get-ChildItem "$env:LOCALAPPDATA/Spezi/logs" -Filter *.log | Get-Content -Tail 60 | Where-Object { $_ -match 'rror|xception|   at ' } }
+            if ($p.ExitCode) { $failed = $true; Get-ChildItem "$env:LOCALAPPDATA/Spezi/logs" -Filter *.log | Get-Content -Tail 60 | Where-Object { $_ -match 'ERROR' -and $_ -notmatch 'Clip \d\d|ncoder' } }
           }
           if ($failed) { exit 1 }
       - uses: actions/upload-artifact@v4

@@ -279,16 +279,16 @@ public partial class TrimPage : System.Windows.Controls.UserControl
             for (var i = 0; i < tracks.Lanes.Length; i++)
             {
                 var lane = i;
-                var peaks = await Background(() => ClipVisuals.Peaks(path, tracks.Lanes[lane].Ordinal, duration, buckets, cancel), cancel);
+                var peaks = await InBackground(() => ClipVisuals.Peaks(path, tracks.Lanes[lane].Ordinal, duration, buckets, cancel), cancel);
                 Timeline.SetPeaks(lane, peaks);
             }
-            Timeline.SetFilm(await Background(() => ClipVisuals.Film(path, duration, cancel), cancel));
+            Timeline.SetFilm(await InBackground(() => ClipVisuals.Film(path, duration, cancel), cancel));
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) { AppLog.Error("Timeline pictures are incomplete: " + path, ex); }
     }
 
-    static Task<T> Background<T>(Func<T> work, CancellationToken cancel)
+    static Task<T> InBackground<T>(Func<T> work, CancellationToken cancel)
     {
         var result = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         new Thread(() =>
@@ -350,17 +350,35 @@ public partial class TrimPage : System.Windows.Controls.UserControl
         if (_edit is not { } edit || _clip == null) return;
         var from = edit.NextKept(_position);
         if (from == null || from >= edit.Kept[^1].End - _frame) from = edit.Kept[0].Start;
-        if (_audio == null && _tracks.Lanes.Length > 0)
-        {
-            try { _audio = new TrimAudio(_clip, _tracks, edit.State.Tracks.Select(t => t.Gain)); }
-            catch (Exception ex) { AppLog.Error("The preview plays without sound.", ex); }
-        }
+        if (_audio == null) OpenAudio(_clip);
         _playing = true;
         ShowPosition(from.Value, seek: true);
         Player.Play();
         _audio?.Play();
         _clock.Start();
         ShowPlaying();
+    }
+
+    // Opened with the first playback and away from the window thread: Media Foundation objects created
+    // there would have to wait for the window every time the sound thread uses them.
+    bool _openingAudio;
+    async void OpenAudio(string clip)
+    {
+        if (_openingAudio || _tracks.Lanes.Length == 0) return;
+        _openingAudio = true;
+        try
+        {
+            var (tracks, gains) = (_tracks, _edit!.State.Tracks.Select(t => t.Gain).ToArray());
+            var audio = await Task.Run(() => new TrimAudio(clip, tracks, gains));
+            if (!Same(clip, _clip) || _edit == null || _closed.IsCancellationRequested) { audio.Dispose(); return; }
+            _audio = audio;
+            audio.SetGains(_edit.State.Tracks.Select(t => t.Gain));
+            if (!_playing) return;
+            audio.Seek(Player.Position.Ticks);
+            audio.Play();
+        }
+        catch (Exception ex) { AppLog.Error("The preview plays without sound.", ex); }
+        finally { _openingAudio = false; }
     }
 
     void Pause()

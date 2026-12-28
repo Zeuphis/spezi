@@ -19,7 +19,9 @@ static partial class SelfTest
         var report = new List<string>();
         var failed = 0;
         MainWindow? window = null;
-        void Check(bool value, string text) { report.Add((value ? "PASS " : "FAIL ") + text); if (!value) failed++; }
+        // Written at once, so a test that hangs still shows how far it came.
+        void Note(string line) { report.Add(line); File.AppendAllText(Path.Combine(directory, "result.txt"), line + Environment.NewLine); }
+        void Check(bool value, string text) { Note((value ? "PASS " : "FAIL ") + text); if (!value) failed++; }
         void Settle(int milliseconds = 400) { window!.UpdateLayout(); PumpUntil(() => false, TimeSpan.FromMilliseconds(milliseconds)); window.UpdateLayout(); }
         void Capture(string name)
         {
@@ -33,7 +35,9 @@ static partial class SelfTest
             var folder = Path.Combine(directory, "library", "Overwatch");
             Directory.CreateDirectory(folder);
             var clip = Path.Combine(folder, "Overwatch_Clip_2026-12-28_12-00-00-000.mp4");
-            WriteSample(clip, 8);
+            // Not on the window thread: the encoder would wait for it.
+            Task.Run(() => WriteSample(clip, 8)).Wait();
+            Check(File.Exists(clip), "sample clip written");
             var second = Path.Combine(folder, "Second.mp4");
             File.Copy(clip, second);
             using var controller = new AppController(new AppSettings
@@ -55,7 +59,7 @@ static partial class SelfTest
             Page().Open(clip);
             PumpUntil(() => Page().Ready, TimeSpan.FromSeconds(20)); Settle(4000);
             Check(Page().Ready && Page().Tracks.Lanes.Select(l => l.Name).SequenceEqual(["Game", "Voice", "Mic"]), "the clip opens with its three named tracks");
-            report.Add("INFO preview: " + (Part("PreviewNote").Visibility == Visibility.Visible ? ((TextBlock)Part("PreviewNote")).Text : $"playing {((MediaElement)Part("Player")).NaturalVideoWidth}x{((MediaElement)Part("Player")).NaturalVideoHeight}"));
+            Note("INFO preview: " + (Part("PreviewNote").Visibility == Visibility.Visible ? ((TextBlock)Part("PreviewNote")).Text : $"playing {((MediaElement)Part("Player")).NaturalVideoWidth}x{((MediaElement)Part("Player")).NaturalVideoHeight}"));
             string[] rows = ["Strip", "PreviewFrame", "Transport", "TimelineRow", "Tools"];
             for (var i = 1; i < rows.Length; i++) if (Bounds(rows[i]).Top < Bounds(rows[i - 1]).Bottom - 0.5) Check(false, rows[i] + " overlaps");
             Check(Bounds("Tools").Bottom <= Page().ActualHeight + 0.5 && Bounds("PreviewFrame").Height > 150, $"everything fits into the small window, preview {Bounds("PreviewFrame").Width:0}x{Bounds("PreviewFrame").Height:0} of {Page().ActualHeight:0}");
@@ -104,7 +108,7 @@ static partial class SelfTest
             Capture("trim-saved.png");
             foreach (var path in new[] { clip, second }) TrimDrafts.Delete(path);
         }
-        catch (Exception ex) { report.Add("FAIL " + ex); failed++; }
+        catch (Exception ex) { Note("FAIL " + ex); failed++; }
         finally
         {
             if (window != null)
@@ -112,8 +116,7 @@ static partial class SelfTest
                 typeof(MainWindow).GetField("_exiting", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(window, true);
                 window.Close();
             }
-            report.Add(failed == 0 ? "TRIM_OK" : $"TRIM_FAILED {failed}");
-            File.WriteAllLines(Path.Combine(directory, "result.txt"), report);
+            Note(failed == 0 ? "TRIM_OK" : $"TRIM_FAILED {failed}");
         }
         return failed == 0 ? 0 : 1;
     }
