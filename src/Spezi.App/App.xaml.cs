@@ -54,6 +54,9 @@ public partial class App : System.Windows.Application
         CultureInfo.CurrentUICulture = culture;
         FrameworkElement.LanguageProperty.OverrideMetadata(typeof(FrameworkElement),
             new FrameworkPropertyMetadata(XmlLanguage.GetLanguage("en-US")));
+        // WPF keeps tooltips open for int.MaxValue ms by default. Together with a timer that is just due, its
+        // comparison overflows and every timer of the window stops while the tooltip is shown.
+        System.Windows.Controls.ToolTipService.ShowDurationProperty.OverrideMetadata(typeof(FrameworkElement), new FrameworkPropertyMetadata(30_000));
         base.OnStartup(e);
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>

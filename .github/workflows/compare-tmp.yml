@@ -5,7 +5,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [base, galleryfirst]
+        runner: [1, 2, 3, 4]
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -13,14 +13,12 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: 9.0.x }
       - shell: pwsh
-        env: { SPEZI_VARIANT: "${{ matrix.variant }}" }
         run: |
           dotnet build src/Spezi.App/Spezi.App.csproj -c Release -p:SpeziSelfTests=true -o out | Out-Null
-          $hang = 0; $where = @()
-          $test = if ($env:SPEZI_VARIANT -eq 'wide') { '--wide-layout-test' } else { '--trim-test' }
-          $clock = [Diagnostics.Stopwatch]::StartNew(); $n = 0
+          $bad = 0; $clock = [Diagnostics.Stopwatch]::StartNew(); $n = 0
           while ($clock.Elapsed.TotalSeconds -lt 390 -and $n -lt 20) { $n++
-            $p = Start-Process out/Spezi.exe -ArgumentList $test,"shots/$n" -PassThru
-            if (!$p.WaitForExit(50000)) { $hang++; $where += 1; if ($hang -le 2) { Get-Content "shots/$n/result.txt" | Where-Object { $_ -match 'STACK' } }; $p.Kill() }
+            $p = Start-Process out/Spezi.exe -ArgumentList '--trim-test',"shots/$n" -PassThru
+            if (!$p.WaitForExit(90000)) { $bad++; "HANG"; $p.Kill() } elseif ($p.ExitCode) { $bad++ }
+            Get-Content "shots/$n/result.txt" | Where-Object { $_ -match 'FAIL' -or ($n -eq 1 -and $_ -match 'INFO|PASS') }
           }
-          "INFO variant $env:SPEZI_VARIANT hangs $hang of $n | $($where -join ' | ')"
+          "INFO bad runs $bad of $n"

@@ -30,27 +30,6 @@ static partial class SelfTest
             var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
             using var stream = File.Create(Path.Combine(directory, name)); encoder.Save(stream);
         }
-        // TEMPDIAG2
-        var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
-        var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        const System.Reflection.BindingFlags Private = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
-        var method = typeof(System.Windows.Threading.DispatcherOperation).GetField("_method", Private);
-        string Name(System.Windows.Threading.DispatcherOperation op) { var d = (Delegate?)method?.GetValue(op); return $"{op.Priority} {d?.Method.DeclaringType?.FullName}.{d?.Method.Name}"; }
-        void Log(string text) { log.Enqueue($"{clock.ElapsedMilliseconds} {text}"); while (log.Count > 60) log.TryDequeue(out _); }
-        dispatcher.Hooks.OperationPosted += (_, a) => Log("post  " + Name(a.Operation) + " from " + Environment.CurrentManagedThreadId);
-        dispatcher.Hooks.OperationStarted += (_, a) => Log("start " + Name(a.Operation));
-        dispatcher.Hooks.OperationCompleted += (_, a) => Log("done  " + Name(a.Operation));
-        dispatcher.Hooks.DispatcherInactive += (_, _) => Log("inactive");
-        System.Windows.Interop.ComponentDispatcher.ThreadFilterMessage += (ref System.Windows.Interop.MSG m, ref bool _) => Log($"msg {m.hwnd:x} {m.message:x} {m.wParam:x}");
-        new Thread(() =>
-        {
-            Thread.Sleep(38000);
-            var lines = log.ToList();
-            foreach (var name in new[] { "_postedProcessingType", "_disableProcessingCount", "_frameDepth", "_isTSFMessagePumpEnabled", "_dueTimeInTicks", "_dueTimeFound", "_isWin32TimerSet", "_hasRequestProcessingFailed" })
-                lines.Add(name + " = " + typeof(System.Windows.Threading.Dispatcher).GetField(name, Private)?.GetValue(dispatcher));
-            File.AppendAllLines(Path.Combine(directory, "result.txt"), lines.Select(l => "STACK " + l));
-        }) { IsBackground = true }.Start();
         try
         {
             var folder = Path.Combine(directory, "library", "Overwatch");
@@ -74,7 +53,6 @@ static partial class SelfTest
             Rect Bounds(string name) { var part = Part(name); return part.TransformToAncestor(Page()).TransformBounds(new Rect(part.RenderSize)); }
             void Press(string name) => ((System.Windows.Controls.Button)Part(name)).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
 
-            if (Environment.GetEnvironmentVariable("SPEZI_VARIANT") == "galleryfirst") { Settle(3000); Note("INFO before"); Click("GalleryNav"); Note("INFO left"); Settle(1500); throw new Exception("variant done"); }
             Click("TrimNav"); Settle();
             Check(Part("EmptyState").Visibility == Visibility.Visible && ((ItemsControl)Part("StripList")).Items.Count == 2, "without a choice the latest clips are offered");
             Capture("trim-empty.png");
@@ -103,13 +81,10 @@ static partial class SelfTest
             var edit = Page().Edit!;
             edit.Split(2 * TimeSpan.TicksPerSecond); edit.Split(5 * TimeSpan.TicksPerSecond); edit.ToggleScene(1); edit.ToggleMute(1);
             Settle();
-            var variant = Environment.GetEnvironmentVariable("SPEZI_VARIANT") ?? ""; // TEMPDIAG
-            if (variant != "nocapture") Capture("trim-edited.png");
-            if (variant == "wait") Settle(1500);
+            Capture("trim-edited.png");
             Check(TrimDrafts.Exists(clip), "the edit is stored without saving");
             // The same as after a crash: the page is gone, a new one starts from the file.
-            Note("INFO before leaving"); Click(variant == "settings" ? "SettingsNav" : variant == "capturepage" ? "CaptureNav" : "GalleryNav"); Note("INFO left"); Settle(1500); Note("INFO settled");
-            if (variant != "") throw new Exception("variant done"); // TEMPDIAG
+            Click("GalleryNav"); Settle(1500);
             Check(body.Content is not TrimPage, "leaving the tab drops the page");
             Click("TrimNav");
             PumpUntil(() => Page().Ready, TimeSpan.FromSeconds(20)); Settle();
@@ -152,6 +127,21 @@ static partial class SelfTest
             Check(!TrimDrafts.Exists(second) && Directory.GetDirectories(folder).Length == 0, "nothing is left behind");
             Capture("trim-saved.png");
             foreach (var path in new[] { clip, second }) TrimDrafts.Delete(path);
+
+            // What the preview costs for a normal 1080p60 clip in the small window.
+            Note(Task.Run(() =>
+            {
+                var large = Path.Combine(directory, "large.mp4");
+                WriteSample(large, 5, 1920, 1080, 60);
+                using var self = System.Diagnostics.Process.GetCurrentProcess();
+                using var reader = new FrameReader(large);
+                var (width, height) = reader.Fit(424, 312);
+                var target = new byte[width * height * 4];
+                var (clock, cpu, frames) = (System.Diagnostics.Stopwatch.StartNew(), self.TotalProcessorTime, 0);
+                while (reader.Next(_ => true)) { reader.Draw(target, width, height); frames++; }
+                self.Refresh();
+                return $"INFO preview of 1080p60: {frames / clock.Elapsed.TotalSeconds:0} pictures/s possible, {(self.TotalProcessorTime - cpu).TotalMilliseconds / frames:0.0} ms processor time each";
+            }).Result);
         }
         catch (Exception ex) { Note("FAIL " + ex); failed++; }
         finally
@@ -166,9 +156,8 @@ static partial class SelfTest
         return failed == 0 ? 0 : 1;
     }
 
-    static void WriteSample(string path, int seconds)
+    static void WriteSample(string path, int seconds, int width = 640, int height = 360, int fps = 30)
     {
-        const int width = 640, height = 360, fps = 30;
         var video = new List<EncodedPacket>();
         var audio = new List<EncodedPacket>();
         IMFMediaType? videoType = null, audioType = null;
