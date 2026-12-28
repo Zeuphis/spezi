@@ -35,7 +35,8 @@ public partial class TrimPage : System.Windows.Controls.UserControl
     TrimEdit? _edit;
     ClipTracks _tracks = new([], false, 0);
     TrimAudio? _audio;
-    long _bytes, _frame = TimeSpan.TicksPerSecond / 60, _position, _seekSettles;
+    TrimVideo? _video;
+    long _bytes, _frame = TimeSpan.TicksPerSecond / 60, _position, _nextSync;
     bool _playing, _resumeAfterDrag, _wide, _ready, _draftPending;
     int _volumeLane;
 
@@ -80,6 +81,8 @@ public partial class TrimPage : System.Windows.Controls.UserControl
 
     internal TrimEdit? Edit => _edit;
     internal bool Ready => _ready;
+    internal bool Playing => _playing;
+    internal long Position => _position;
     internal ClipTracks Tracks => _tracks;
 
     // ---- Clips ----
@@ -248,9 +251,10 @@ public partial class TrimPage : System.Windows.Controls.UserControl
             ShowEdit();
             RestoredNote.Visibility = WideLayout.Shown(restored != null);
             if (restored != null) _ = HideLater(RestoredNote, loading.Token);
-            Player.Source = new Uri(path);
-            Player.Play();
-            Player.Pause();
+            _video = new TrimVideo(path, Picture, _position);
+            _video.Arrived += PictureArrived;
+            _video.Failed += PreviewFailed;
+            SizePreview();
             _ready = true;
             _ = LoadPictures(path, duration.Ticks, tracks, loading.Token);
         }
@@ -308,8 +312,8 @@ public partial class TrimPage : System.Windows.Controls.UserControl
         _ready = false;
         _audio?.Dispose();
         _audio = null;
-        Player.Close();
-        Player.Source = null;
+        _video?.Dispose();
+        _video = null;
         if (_edit != null) _edit.Changed -= EditChanged;
         _edit = null;
         _clip = null;
@@ -330,20 +334,35 @@ public partial class TrimPage : System.Windows.Controls.UserControl
         PreviewFrame.Visibility = Transport.Visibility = TimelineRow.Visibility = Tools.Visibility = WideLayout.Shown(on);
     }
 
-    void PreviewSized(object sender, SizeChangedEventArgs e) => PreviewFrame.Clip = new RectangleGeometry(new Rect(e.NewSize), 12, 12);
-
-    // ---- Playback: Windows' player shows the picture, TrimAudio follows it with the chosen tracks ----
-
-    void PlayerOpened(object sender, RoutedEventArgs e) => Player.Position = TimeSpan.FromTicks(_position);
-
-    void PlayerFailed(object? sender, ExceptionRoutedEventArgs e)
+    void PreviewSized(object sender, SizeChangedEventArgs e)
     {
-        AppLog.Error("Trim preview failed.", e.ErrorException);
+        PreviewFrame.Clip = new RectangleGeometry(new Rect(e.NewSize), 12, 12);
+        SizePreview();
+    }
+
+    void SizePreview()
+    {
+        var scale = VisualTreeHelper.GetDpi(this);
+        _video?.Resize(PreviewFrame.ActualWidth * scale.DpiScaleX, PreviewFrame.ActualHeight * scale.DpiScaleY);
+    }
+
+    // ---- Playback: TrimVideo shows the picture and keeps the time, TrimAudio follows with the chosen tracks ----
+
+    // After a start or a jump the sound begins together with the first picture.
+    void PictureArrived(long time)
+    {
+        if (!_playing) return;
+        _nextSync = Environment.TickCount64 + 500;
+        _audio?.Seek(time);
+        _audio?.Play();
+    }
+
+    void PreviewFailed(Exception error)
+    {
+        Pause();
         PreviewNote.Text = "No preview for this video on this PC. Trimming and saving still work.";
         PreviewNote.Visibility = Visibility.Visible;
     }
-
-    void PlayerEnded(object sender, RoutedEventArgs e) { if (_playing) Pause(); }
 
     void Play()
     {
@@ -353,8 +372,7 @@ public partial class TrimPage : System.Windows.Controls.UserControl
         if (_audio == null) OpenAudio(_clip);
         _playing = true;
         ShowPosition(from.Value, seek: true);
-        Player.Play();
-        _audio?.Play();
+        _video?.Play();
         _clock.Start();
         ShowPlaying();
     }
@@ -374,7 +392,8 @@ public partial class TrimPage : System.Windows.Controls.UserControl
             _audio = audio;
             audio.SetGains(_edit.State.Tracks.Select(t => t.Gain));
             if (!_playing) return;
-            audio.Seek(Player.Position.Ticks);
+            _nextSync = Environment.TickCount64 + 500;
+            audio.Seek(_video?.Position ?? _position);
             audio.Play();
         }
         catch (Exception ex) { AppLog.Error("The preview plays without sound.", ex); }
@@ -386,7 +405,7 @@ public partial class TrimPage : System.Windows.Controls.UserControl
         _clock.Stop();
         if (!_playing) return;
         _playing = false;
-        Player.Pause();
+        _video?.Pause();
         _audio?.Pause();
         ShowPlaying();
     }
@@ -400,18 +419,16 @@ public partial class TrimPage : System.Windows.Controls.UserControl
 
     void Tick()
     {
-        if (!_playing || _edit is not { } edit) return;
-        var time = Player.Position.Ticks;
-        // Right after a jump the player still reports the old place.
-        if (Environment.TickCount64 < _seekSettles && Math.Abs(time - _position) > TimeSpan.TicksPerSecond / 2) return;
+        if (!_playing || _video == null || _edit is not { } edit) return;
+        var time = _video.Position;
         var next = edit.NextKept(time);
         if (next == null) { Pause(); ShowPosition(edit.Kept[^1].End, seek: true); return; }
         if (next > time + _frame) { ShowPosition(next.Value, seek: true); return; }
         ShowPosition(time, seek: false);
-        if (_audio != null && Environment.TickCount64 >= _seekSettles && Math.Abs(_audio.Position - time) > TimeSpan.TicksPerMillisecond * 90)
+        if (_audio != null && Environment.TickCount64 >= _nextSync && Math.Abs(_audio.Position - time) > TimeSpan.TicksPerMillisecond * 90)
         {
             _audio.Seek(time);
-            _seekSettles = Environment.TickCount64 + 400;
+            _nextSync = Environment.TickCount64 + 500;
         }
     }
 
@@ -424,9 +441,8 @@ public partial class TrimPage : System.Windows.Controls.UserControl
         NowText.Text = TrimTimeline.Format(TimeSpan.FromTicks(_position), tenths: true);
         if (seek)
         {
-            Player.Position = TimeSpan.FromTicks(_position);
-            _audio?.Seek(_position);
-            _seekSettles = Environment.TickCount64 + 400;
+            _audio?.Pause();
+            _video?.Seek(_position);
         }
         ShowScene();
     }

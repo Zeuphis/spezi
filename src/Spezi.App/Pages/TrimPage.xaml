@@ -77,7 +77,7 @@
       <!-- Preview -->
       <Border x:Name="PreviewFrame" Grid.Row="1" Background="#14171B" CornerRadius="12" SizeChanged="PreviewSized">
         <Grid>
-          <MediaElement x:Name="Player" LoadedBehavior="Manual" UnloadedBehavior="Manual" ScrubbingEnabled="True" IsMuted="True" Stretch="Uniform" MediaOpened="PlayerOpened" MediaFailed="PlayerFailed" MediaEnded="PlayerEnded"/>
+          <Image x:Name="Picture" Stretch="Uniform" RenderOptions.BitmapScalingMode="Linear"/>
           <TextBlock x:Name="PreviewNote" Visibility="Collapsed" Foreground="{StaticResource Muted}" FontSize="12.5" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="300"/>
           <Border x:Name="RestoredNote" Visibility="Collapsed" Background="#E61B2026" CornerRadius="6" Padding="10,5" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,10,0,0"><TextBlock Text="Edit restored" FontSize="12" Foreground="White"/></Border>
         </Grid>
@@ -89,7 +89,7 @@
         <StackPanel Grid.Column="1" Orientation="Horizontal">
           <Button Style="{StaticResource TrimTool}" Click="StepBack" ToolTip="One frame back (←)" AutomationProperties.Name="One frame back"><local:LineIcon Width="24" Height="24" Data="M14.5,7 L9.5,12 L14.5,17"/></Button>
           <Button x:Name="PlayButton" Style="{StaticResource TrimTool}" Click="TogglePlay" ToolTip="Play (Space)" AutomationProperties.Name="Play"><local:LineIcon x:Name="PlayIcon" Width="26" Height="26" Filled="True" Data="M7,4 L19,12 L7,20 Z"/></Button>
-          <Button Style="{StaticResource TrimTool}" Click="StepForward" ToolTip="One frame forward (→)" AutomationProperties.Name="One frame forward"><local:LineIcon Width="24" Height="24" Data="M9.5,7 L14.5,12 L9.5,17"/></Button>
+          <Button x:Name="ForwardButton" Style="{StaticResource TrimTool}" Click="StepForward" ToolTip="One frame forward (→)" AutomationProperties.Name="One frame forward"><local:LineIcon Width="24" Height="24" Data="M9.5,7 L14.5,12 L9.5,17"/></Button>
         </StackPanel>
         <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,-12,0">
           <Button x:Name="UndoButton" Style="{StaticResource TrimTool}" Click="Undo" ToolTip="Undo (Ctrl+Z)" AutomationProperties.Name="Undo"><local:LineIcon Width="20" Height="20" Data="M5,9 H14.5 A5,5 0 0 1 14.5,19 H8 M8.5,5.5 L5,9 L8.5,12.5"/></Button>

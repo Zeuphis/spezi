@@ -30,21 +30,6 @@ static partial class SelfTest
             var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
             using var stream = File.Create(Path.Combine(directory, name)); encoder.Save(stream);
         }
-        // TEMPDIAG
-        var started = new System.Collections.Concurrent.ConcurrentDictionary<string, int>();
-        var field = typeof(System.Windows.Threading.DispatcherOperation).GetField("_method", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-        var hooks = System.Windows.Threading.Dispatcher.CurrentDispatcher.Hooks;
-        string Name(System.Windows.Threading.DispatcherOperation op) => op.Priority + " " + ((Delegate?)field?.GetValue(op))?.Method.DeclaringType + "." + ((Delegate?)field?.GetValue(op))?.Method.Name;
-        hooks.OperationStarted += (_, a) => started.AddOrUpdate("start " + Name(a.Operation), 1, (_, n) => n + 1);
-        hooks.OperationPosted += (_, a) => started.AddOrUpdate("post " + Name(a.Operation), 1, (_, n) => n + 1);
-        new Thread(() =>
-        {
-            Thread.Sleep(50000);
-            var before = started.ToDictionary(x => x.Key, x => x.Value);
-            Thread.Sleep(5000);
-            using var self = System.Diagnostics.Process.GetCurrentProcess();
-            File.AppendAllLines(Path.Combine(directory, "result.txt"), started.Select(x => (x.Key, Count: x.Value - before.GetValueOrDefault(x.Key), x.Value)).OrderByDescending(x => x.Count).ThenByDescending(x => x.Value).Take(14).Select(x => $"STACK +{x.Count} ({x.Value}) {x.Key}").Append($"STACK cpu {self.TotalProcessorTime}"));
-        }) { IsBackground = true }.Start();
         try
         {
             var folder = Path.Combine(directory, "library", "Overwatch");
@@ -74,7 +59,18 @@ static partial class SelfTest
             Page().Open(clip);
             PumpUntil(() => Page().Ready, TimeSpan.FromSeconds(20)); Settle(4000);
             Check(Page().Ready && Page().Tracks.Lanes.Select(l => l.Name).SequenceEqual(["Game", "Voice", "Mic"]), "the clip opens with its three named tracks");
-            Note("INFO preview: " + (Part("PreviewNote").Visibility == Visibility.Visible ? ((TextBlock)Part("PreviewNote")).Text : $"playing {((MediaElement)Part("Player")).NaturalVideoWidth}x{((MediaElement)Part("Player")).NaturalVideoHeight}"));
+            int Brightness() { var source = (BitmapSource)((System.Windows.Controls.Image)Part("Picture")).Source; var pixel = new byte[4]; source.CopyPixels(new Int32Rect(source.PixelWidth / 2, source.PixelHeight / 2, 1, 1), pixel, 4, 0); return pixel[1]; }
+            // The sample moves four brightness levels per picture, so every single step has to be visible.
+            var seen = new List<int> { Brightness() };
+            for (var i = 0; i < 4; i++) { Press("ForwardButton"); Settle(500); seen.Add(Brightness()); }
+            Check(seen.Zip(seen.Skip(1)).All(p => Math.Abs((p.Second - p.First + 160) % 160 - 4 * 255 / 219) <= 3), "the preview steps picture by picture: " + string.Join(", ", seen));
+            var from = Page().Position;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            Press("PlayButton"); Settle(2000);
+            var played = (Page().Position - from) / (double)TimeSpan.TicksPerSecond;
+            Check(Page().Playing && played > 1.2 && played <= watch.Elapsed.TotalSeconds, $"playback runs in real time: {played:0.00} s in {watch.Elapsed.TotalSeconds:0.00} s");
+            Press("PlayButton"); Settle();
+            Check(!Page().Playing, "playback pauses");
             string[] rows = ["Strip", "PreviewFrame", "Transport", "TimelineRow", "Tools"];
             for (var i = 1; i < rows.Length; i++) if (Bounds(rows[i]).Top < Bounds(rows[i - 1]).Bottom - 0.5) Check(false, rows[i] + " overlaps");
             Check(Bounds("Tools").Bottom <= Page().ActualHeight + 0.5 && Bounds("PreviewFrame").Height > 150, $"everything fits into the small window, preview {Bounds("PreviewFrame").Width:0}x{Bounds("PreviewFrame").Height:0} of {Page().ActualHeight:0}");
@@ -109,6 +105,15 @@ static partial class SelfTest
                 Check(Math.Abs(MediaInspector.GetDuration(saved).TotalSeconds - 5) < 0.2, $"new clip is {MediaInspector.GetDuration(saved).TotalSeconds:0.00} s long");
                 Check(ClipTracks.Read(saved).Lanes.Select(l => l.Name).SequenceEqual(["Game", "Mic"]), "the muted track is gone");
             }
+
+            // Leaving in the middle of playback, over and over: nothing may block.
+            for (var i = 0; i < 5; i++)
+            {
+                Press("PlayButton"); Settle(150 + i * 120);
+                Click("GalleryNav"); Settle(100);
+                Click("TrimNav"); PumpUntil(() => Page().Ready, TimeSpan.FromSeconds(20));
+            }
+            Check(Page().Ready, "the tab can be left and reopened during playback");
 
             // Replacing while preview and decoders have the file open.
             Page().Open(second);

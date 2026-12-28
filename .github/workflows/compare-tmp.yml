@@ -12,8 +12,8 @@ jobs:
         run: |
           dotnet build src/Spezi.App/Spezi.App.csproj -c Release -p:SpeziSelfTests=true -o out | Out-Null
           dotnet tool install -g dotnet-stack | Out-Null
-          foreach ($i in 1..7) {
+          foreach ($i in 1..12) {
             $p = Start-Process out/Spezi.exe -ArgumentList "--trim-test","shots/$i" -PassThru
-            if (!$p.WaitForExit(75000)) { "HANG in run $i"; Get-Content "shots/$i/result.txt" -Tail 17; $p.Kill() }
+            if (!$p.WaitForExit(75000)) { "HANG in run $i"; Get-Content "shots/$i/result.txt" -Tail 3; $p.Kill() }
             else { "RUN $i " + (Get-Content "shots/$i/result.txt" -Tail 1); Select-String -Path "shots/$i/result.txt" -Pattern FAIL | ForEach-Object Line }
           }

@@ -282,3 +282,38 @@ public sealed class TrimExportTests : IDisposable
     static void AssertClose(double expected, double actual, double tolerance, string what) =>
         Assert.True(Math.Abs(expected - actual) <= tolerance, $"DIAG {what}: expected {expected:0.000}, got {actual:0.000}");
 }
+
+public sealed partial class FrameReaderTests : IDisposable
+{
+    readonly string _path = Path.Combine(Path.GetTempPath(), "SpeziUnit-" + Guid.NewGuid().ToString("N") + ".mp4");
+    public void Dispose() => File.Delete(_path);
+
+    [Fact]
+    public void ShowsTheSamePictureAsTheExport()
+    {
+        using (var media = MultiTrackFileTests.Encode(3))
+            Recorder.WritePackets(_path, media.VideoType, media.AudioType, media.Video, media.Audio);
+        var expected = new Dictionary<long, byte>();
+        ClipExport.ReadFrames(_path, TimeSpan.Zero, 0, default, (pixels, w, h, time) => { expected[time.Ticks] = pixels[(h / 2 * w + w / 2) * 4 + 1]; return true; });
+        using var reader = new FrameReader(_path);
+        Assert.Equal((640, 360), (reader.Width, reader.Height));
+        var (width, height) = reader.Fit(200, 200);
+        Assert.Equal(200, width);
+        var target = new byte[width * height * 4];
+        foreach (var start in new[] { 0L, 2 * TimeSpan.TicksPerSecond, TimeSpan.TicksPerSecond })
+        {
+            reader.Seek(start);
+            Assert.True(reader.Next(_ => true) && reader.Next(_ => false) && reader.Next(_ => true));
+            Assert.True(reader.Time <= start + TimeSpan.TicksPerSecond / 5);
+            Assert.True(reader.Draw(target, width, height));
+            foreach (var y in new[] { 2, height / 2, height - 3 })
+            {
+                var at = (y * width + width / 2) * 4;
+                Assert.InRange(target[at + 1], expected[reader.Time] - 3, expected[reader.Time] + 3);
+                // A grey picture: a wrong color plane would show up as a tint.
+                Assert.InRange(target[at], target[at + 1] - 4, target[at + 1] + 4);
+                Assert.InRange(target[at + 2], target[at + 1] - 4, target[at + 1] + 4);
+            }
+        }
+    }
+}
