@@ -36,10 +36,10 @@ $payload = Join-Path $projectRoot 'dist'
 $exe = Join-Path $payload 'Spezi.exe'
 if (!(Test-Path -LiteralPath $exe) -or !(Test-Path -LiteralPath (Join-Path $payload 'coreclr.dll'))) { throw 'The complete Spezi build is missing from dist.' }
 $version = (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
-if ($version -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') { throw "Unexpected Spezi version: $version" }
+if ($version -notmatch '^\d+\.\d+\.\d+(\.\d+)?(-[0-9A-Za-z.-]+)?$') { throw "Unexpected Spezi version: $version" }
 $signArgs = @()
 if ($SignToolCommand) { $signArgs = @('/DSignToolName=spezisign', ('/Sspezisign=' + $SignToolCommand)) }
-& $CompilerPath /Q @signArgs ('/DProjectRoot=' + $projectRoot) ('/DAppVersion=' + $version) ('/O' + $PSScriptRoot) (Join-Path $PSScriptRoot 'Spezi.iss')
+& $CompilerPath /Q @signArgs ('/DProjectRoot=' + $projectRoot) ('/DAppVersion=' + $version) ('/DAppNumericVersion=' + $version.Split('-')[0]) ('/O' + $PSScriptRoot) (Join-Path $PSScriptRoot 'Spezi.iss')
 if ($LASTEXITCODE -ne 0) { throw 'The installer could not be built.' }
 $setup = Join-Path $PSScriptRoot 'Spezi-Setup.exe'
 $checksum = Get-FileHash -LiteralPath $setup -Algorithm SHA256

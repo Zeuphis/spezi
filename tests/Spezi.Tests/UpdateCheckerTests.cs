@@ -68,6 +68,53 @@ public class UpdateCheckerTests
     }
 
     [Fact]
+    public void BetasSortBeforeTheFinishedVersion()
+    {
+        string[] order = ["1.6.0", "1.7.0-beta.1", "1.7.0-beta.2", "1.7.0-beta.10", "1.7.0-rc.1", "1.7.0", "1.7.1-beta.1"];
+        var parsed = order.Select(t => { Assert.True(AppVersion.TryParse("v" + t, out var v)); return v; }).ToArray();
+        Assert.Equal(order, parsed.Reverse().Order().Select(v => v.ToString()));
+        Assert.Equal("1.7.0 beta 1", parsed[1].DisplayName);
+        Assert.False(AppVersion.TryParse("v99999999999.0.0", out _));
+    }
+
+    static string Item(string tag, bool prerelease, bool draft = false) => $$"""
+    {"tag_name":"{{tag}}","draft":{{(draft ? "true" : "false")}},"prerelease":{{(prerelease ? "true" : "false")}},
+     "assets":[{"name":"Spezi-Updater.exe","browser_download_url":"https://example.com/u.exe"},{"name":"Spezi-Updater.exe.sha256","browser_download_url":"https://example.com/u.sha256"}]}
+    """;
+
+    [Fact]
+    public void BetasAreOnlyOfferedOnRequest()
+    {
+        AppVersion old = new Version(1, 6, 0);
+        var beta = Item("v1.7.0-beta.1", true);
+        Assert.Null(UpdateChecker.ParseRelease(beta, old));
+        // Forgetting the prerelease mark on GitHub must not hand the beta to everyone.
+        Assert.Null(UpdateChecker.ParseRelease(Item("v1.7.0-beta.1", false), old));
+        Assert.Equal("v1.7.0-beta.1", UpdateChecker.ParseRelease(beta, old, includeBetas: true)!.Tag);
+    }
+
+    [Fact]
+    public void BetaTestersGetNewerBetasAndTheFinishedVersion()
+    {
+        Assert.True(AppVersion.TryParse("1.7.0-beta.1", out var running));
+        Assert.Equal("v1.7.0", UpdateChecker.ParseRelease(Item("v1.7.0", false), running)!.Tag);
+        var list = "[" + string.Join(",", Item("v1.8.0", false, draft: true), Item("v1.6.0", false), Item("v1.7.0-beta.2", true), Item("v1.7.0-beta.3", true), Item("v1.7.0-beta.1", true)) + "]";
+        Assert.Equal("v1.7.0-beta.3", UpdateChecker.ParseRelease(list, running, includeBetas: true)!.Tag);
+        Assert.Null(UpdateChecker.ParseRelease("[]", running, includeBetas: true));
+    }
+
+    [Fact]
+    public void BetaChoiceFollowsTheBuildUntilChosen()
+    {
+        AppVersion finished = new Version(1, 7, 0);
+        var beta = new AppVersion(new Version(1, 7, 0), "beta.1");
+        Assert.False(new AppSettings().WantsBetaUpdates(finished));
+        Assert.True(new AppSettings().WantsBetaUpdates(beta));
+        Assert.False(new AppSettings { ReceiveBetaUpdates = false }.WantsBetaUpdates(beta));
+        Assert.True(new AppSettings { ReceiveBetaUpdates = true }.WantsBetaUpdates(finished));
+    }
+
+    [Fact]
     public void ApiUrlUsesConfiguredRepository() =>
         Assert.Equal("https://api.github.com/repos/Zeuphis/spezi/releases/latest", UpdateChecker.LatestReleaseApi.ToString());
 }

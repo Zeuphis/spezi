@@ -1,0 +1,25 @@
+name: Installer
+on:
+  pull_request:
+    paths: ['installer/**', 'updater/**', 'tools/**', 'Directory.Build.props', '.github/workflows/installer.yml']
+  workflow_dispatch:
+jobs:
+  update-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - name: Install Inno Setup
+        shell: pwsh
+        run: ./tools/Install-InnoSetup.ps1
+      - name: Build installer and updater
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./installer/Build-Installer.ps1 -CompilerPath $env:ISCC
+          ./updater/Build-Updater.ps1 -CompilerPath $env:ISCC
+      - name: Test the silent update
+        shell: pwsh
+        run: ./tools/Test-SilentUpdate.ps1

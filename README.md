@@ -13,7 +13,7 @@ Video is H.264 with AAC audio: one mixed track, or optional separate tracks for 
 - **Audio** – all system audio or only selected apps (e.g. the game and Discord; app-only capture needs Windows build 20348+), plus an optional microphone. Per-source volume and level meters. The microphone is mono by default (centered in both channels); turn **Mono** off to keep its channels as captured. **Separate audio tracks** (off by default) keeps the full mix as track 1 and adds apps or system audio, voice chat (Discord, TeamSpeak; needs *Selected apps only*) and microphone as their own tracks. The last track repeats the full mix (same data, no extra size), because Windows Media Player always picks the last one.
 - **Game folders** – clips are sorted into one folder per detected game; clips without a game go into *General*.
 - **Tray** – closing the window keeps Spezi running in the system tray (Open Spezi / Exit). Optional start with Windows.
-- **Updates** – an optional check for a new GitHub release once per start, and a *Check for updates* link at the bottom of Settings. Updates are downloaded over HTTPS and run only after the SHA-256 checksum matches.
+- **Updates** – an optional check for a new GitHub release at startup and twice a day, an opt-in for beta versions, and a *Check for updates* link at the bottom of Settings. Updates are downloaded over HTTPS and run only after the SHA-256 checksum matches.
 - **Safe recording** – warns below 8 GB free space and refuses to start below 1 GB. Sessions are written in segments, so after a crash the next launch can recover them.
 
 ### Resource efficiency

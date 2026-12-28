@@ -77,6 +77,9 @@ public sealed class AppSettings
     // Keep toasts out of fullscreen games and apps; the message goes to the log and tray tooltip.
     public bool QuietDuringFullscreen { get; set; } = true;
     public bool CheckForUpdatesOnStartup { get; set; } = true;
+    // null = not chosen: beta builds keep getting betas, normal builds only finished versions.
+    public bool? ReceiveBetaUpdates { get; set; }
+    public bool WantsBetaUpdates(AppVersion current) => ReceiveBetaUpdates ?? current.IsPrerelease;
     public bool AutoDeleteOldClips { get; set; }
     public int DeleteClipsOlderThanDays { get; set; } = 90;
     // Optional size limit for the clip folder; the oldest non-favorite clips go to the Recycle Bin.

@@ -15,6 +15,9 @@ public partial class App : System.Windows.Application
 
     static bool _errorDialogOpen;
 
+    // Verified updater that starts after everything else has shut down.
+    internal static System.Diagnostics.ProcessStartInfo? UpdateOnExit;
+
     // Crash reports in %LocalAppData%\Spezi\logs; keeps the newest 20.
     internal static void WriteCrashLog(string title, Exception? exception)
     {
@@ -206,6 +209,12 @@ public partial class App : System.Windows.Application
         _showWait?.Unregister(null);
         _showEvent?.Dispose();
         _mutex?.Dispose();
+        // Started last: the updater refuses to run while Spezi still holds its single-instance lock.
+        if (UpdateOnExit != null)
+        {
+            try { System.Diagnostics.Process.Start(UpdateOnExit); }
+            catch (Exception ex) { Spezi.Core.AppLog.Error("The update could not be started.", ex); }
+        }
         base.OnExit(e);
     }
 }

@@ -9,7 +9,7 @@
 
 Your clips, settings, audio selections, accent color and hotkeys are preserved. Installed copies keep their existing Windows uninstall entry and shortcuts. Portable copies stay portable: the updater does not add an uninstaller or Start menu shortcuts. An empty folder and a newer executable are rejected. Updating to the same version is allowed for repair. No account, separate .NET installation or administrator privileges are required for normal per-user installations.
 
-This is a manual offline updater. Automatic update checks and an online distribution service are not included. The package is not signed with a custom code-signing certificate. `Spezi-Updater.exe.sha256` provides its SHA-256 checksum.
+Spezi can also download and start this updater itself (`/SILENT /RELAUNCH=1 /DIR="<Spezi folder>"`): it waits until Spezi has closed, updates that folder and starts Spezi again. Run by hand it works offline. The package is not signed with a custom code-signing certificate. `Spezi-Updater.exe.sha256` provides its SHA-256 checksum.
 
 ## Build
 

@@ -5,6 +5,10 @@
 #ifndef AppVersion
   #error AppVersion missing: build via installer/Build-Installer.ps1 (version comes from Directory.Build.props)
 #endif
+; AppVersion may carry a beta suffix (1.7.0-beta.1); Windows version resources are numeric only.
+#ifndef AppNumericVersion
+  #define AppNumericVersion AppVersion
+#endif
 #ifdef TestBuild
   #define AppName "Spezi Installer Test"
   #define AppId "{7C485931-704A-4C13-8B3F-9AB00E2D77E7}"
@@ -40,7 +44,7 @@ DirExistsWarning=no
 VersionInfoDescription=Spezi Setup
 DefaultDirName={localappdata}\Programs\{#AppName}
 #endif
-VersionInfoVersion={#AppVersion}
+VersionInfoVersion={#AppNumericVersion}
 DefaultGroupName={#AppName}
 PrivilegesRequired=lowest
 SetupArchitecture=x64
@@ -185,7 +189,7 @@ var
   Parts: array[0..3] of Word;
   I, Dot: Integer;
 begin
-  Text := '{#AppVersion}';
+  Text := '{#AppNumericVersion}';
   for I := 0 to 3 do
   begin
     Dot := Pos('.', Text);
@@ -235,9 +239,51 @@ begin
 end;
 #endif
 
+#ifdef UpdateOnly
+// Spezi starts this updater with /RELAUNCH=1 while it closes itself.
+function RelaunchRequested: Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;
+
+procedure WaitUntilSpeziClosed(FileName: String);
+var
+  Attempt: Integer;
+  Stream: TFileStream;
+begin
+  // Windows refuses write access to a program file while it is running.
+  for Attempt := 1 to 80 do
+  begin
+    try
+      Stream := TFileStream.Create(FileName, fmOpenReadWrite);
+      Stream.Free;
+      Exit;
+    except
+      Sleep(250);
+    end;
+  end;
+  Log('Spezi.exe is still in use after waiting.');
+end;
+
+procedure DeinitializeSetup;
+var
+  FileName: String;
+  ResultCode: Integer;
+begin
+  // Also after a failed update: the previous version is still there and should come back.
+  if not RelaunchRequested then Exit;
+  FileName := AddBackslash(ExpandConstant('{param:DIR|}')) + 'Spezi.exe';
+  if FileExists(FileName) then
+    Exec(FileName, '', ExtractFileDir(FileName), SW_SHOWNORMAL, ewNoWait, ResultCode);
+end;
+#endif
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
+#ifdef UpdateOnly
+  if RelaunchRequested then WaitUntilSpeziClosed(ExpandConstant('{app}\Spezi.exe'));
+#endif
   if CheckForMutexes('{#AppMutexName}') then
     Result := CustomMessage('CloseSpezi');
 #ifdef UpdateOnly

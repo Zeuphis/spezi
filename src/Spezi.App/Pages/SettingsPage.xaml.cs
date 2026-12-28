@@ -199,6 +199,7 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
         PushToTalkKeyBox.Text = HotkeyText.FormatKey(settings.PushToTalkKey);
         PushToTalkKeyBox.IsEnabled = settings.RecordMicrophone && settings.PushToTalk;
         SeparateTracksBox.IsChecked = settings.SeparateAudioTracks;
+        BetaBox.IsChecked = settings.WantsBetaUpdates(AppVersion.Current);
         SeparateTracksText.Text = "For editing: track 1 is always the full mix, then apps or system audio, voice chat and microphone on their own tracks. The last track repeats the mix for Windows players. "
             + "Voice chat is separate only with \u201CSelected apps only\u201D. Applies the next time replay or recording starts.";
         ReplayDuration.Seconds = settings.ReplaySeconds;
@@ -554,6 +555,13 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
         _controller.Save();  // applied live to a running mixer
     }
 
+    void BetaChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _controller.Settings.ReceiveBetaUpdates = BetaBox.IsChecked == true;
+        _controller.Save();
+    }
+
     void SeparateTracksChanged(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
@@ -615,12 +623,12 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
         try
         {
             using var http = UpdateChecker.CreateClient();
-            var (ok, update) = await UpdateChecker.CheckDetailedAsync(http, UpdateChecker.CurrentVersion);
+            var (ok, update) = await UpdateChecker.CheckDetailedAsync(http, AppVersion.Current, _controller.Settings.WantsBetaUpdates(AppVersion.Current));
             if (!ok) { /* keep "Couldn't check" */ }
             else if (update == null) status = "You're up to date";
             else
             {
-                status = $"{update.Version.ToString(3)} available";
+                status = $"{update.Release.DisplayName} available";
                 (Window.GetWindow(this) as MainWindow)?.ShowUpdateBanner(update);
             }
         }

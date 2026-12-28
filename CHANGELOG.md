@@ -4,6 +4,10 @@ All notable changes to Spezi. The version is defined once in `Directory.Build.pr
 
 ## Unreleased
 
+- **Beta versions:** Settings › Background › "Get beta versions" offers new features early. Without it only finished versions are offered. Beta builds keep getting betas and later the finished version.
+- **Updates without the wizard:** "Update" downloads with a progress bar, then "Restart" closes Spezi, installs the update into the same folder and starts Spezi again. If the update fails, the previous version starts again.
+- **Automatic check twice a day** in addition to the check at startup. Nothing is installed without your click.
+
 ## 1.6.0 (2026-12-27)
 
 - **Separate audio tracks (off by default):** Settings › Audio › "Separate audio tracks" saves clips and recordings with several audio tracks for editing. Track 1 is always the full mix, so players and the Discord export sound as before. Apps or system audio, voice chat (Discord, TeamSpeak) and the microphone follow as their own tracks. The last track repeats the full mix without using extra space, because Windows players pick the last track. Voice chat needs "Selected apps only", because whole output devices cannot be split. Applies the next time replay or recording starts.
