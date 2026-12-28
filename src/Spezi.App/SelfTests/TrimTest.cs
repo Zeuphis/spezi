@@ -30,6 +30,27 @@ static partial class SelfTest
             var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
             using var stream = File.Create(Path.Combine(directory, name)); encoder.Save(stream);
         }
+        // TEMPDIAG2
+        var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+        var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        const System.Reflection.BindingFlags Private = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var method = typeof(System.Windows.Threading.DispatcherOperation).GetField("_method", Private);
+        string Name(System.Windows.Threading.DispatcherOperation op) { var d = (Delegate?)method?.GetValue(op); return $"{op.Priority} {d?.Method.DeclaringType?.FullName}.{d?.Method.Name}"; }
+        void Log(string text) { log.Enqueue($"{clock.ElapsedMilliseconds} {text}"); while (log.Count > 60) log.TryDequeue(out _); }
+        dispatcher.Hooks.OperationPosted += (_, a) => Log("post  " + Name(a.Operation) + " from " + Environment.CurrentManagedThreadId);
+        dispatcher.Hooks.OperationStarted += (_, a) => Log("start " + Name(a.Operation));
+        dispatcher.Hooks.OperationCompleted += (_, a) => Log("done  " + Name(a.Operation));
+        dispatcher.Hooks.DispatcherInactive += (_, _) => Log("inactive");
+        System.Windows.Interop.ComponentDispatcher.ThreadFilterMessage += (ref System.Windows.Interop.MSG m, ref bool _) => Log($"msg {m.hwnd:x} {m.message:x} {m.wParam:x}");
+        new Thread(() =>
+        {
+            Thread.Sleep(38000);
+            var lines = log.ToList();
+            foreach (var name in new[] { "_postedProcessingType", "_disableProcessingCount", "_frameDepth", "_isTSFMessagePumpEnabled", "_dueTimeInTicks", "_dueTimeFound", "_isWin32TimerSet", "_hasRequestProcessingFailed" })
+                lines.Add(name + " = " + typeof(System.Windows.Threading.Dispatcher).GetField(name, Private)?.GetValue(dispatcher));
+            File.AppendAllLines(Path.Combine(directory, "result.txt"), lines.Select(l => "STACK " + l));
+        }) { IsBackground = true }.Start();
         try
         {
             var folder = Path.Combine(directory, "library", "Overwatch");
@@ -53,6 +74,7 @@ static partial class SelfTest
             Rect Bounds(string name) { var part = Part(name); return part.TransformToAncestor(Page()).TransformBounds(new Rect(part.RenderSize)); }
             void Press(string name) => ((System.Windows.Controls.Button)Part(name)).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
 
+            if (Environment.GetEnvironmentVariable("SPEZI_VARIANT") == "galleryfirst") { Settle(3000); Note("INFO before"); Click("GalleryNav"); Note("INFO left"); Settle(1500); throw new Exception("variant done"); }
             Click("TrimNav"); Settle();
             Check(Part("EmptyState").Visibility == Visibility.Visible && ((ItemsControl)Part("StripList")).Items.Count == 2, "without a choice the latest clips are offered");
             Capture("trim-empty.png");

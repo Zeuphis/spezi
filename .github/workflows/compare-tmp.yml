@@ -5,7 +5,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [base, nocapture, wait, settings, capturepage, nofocus, wide]
+        variant: [base, galleryfirst]
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -21,6 +21,6 @@ jobs:
           $clock = [Diagnostics.Stopwatch]::StartNew(); $n = 0
           while ($clock.Elapsed.TotalSeconds -lt 390 -and $n -lt 20) { $n++
             $p = Start-Process out/Spezi.exe -ArgumentList $test,"shots/$n" -PassThru
-            if (!$p.WaitForExit(50000)) { $hang++; $where += (Get-Content "shots/$n/result.txt" -Tail 1); $p.Kill() }
+            if (!$p.WaitForExit(50000)) { $hang++; $where += 1; if ($hang -le 2) { Get-Content "shots/$n/result.txt" | Where-Object { $_ -match 'STACK' } }; $p.Kill() }
           }
           "INFO variant $env:SPEZI_VARIANT hangs $hang of $n | $($where -join ' | ')"
