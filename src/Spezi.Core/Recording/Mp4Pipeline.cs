@@ -132,13 +132,24 @@ internal sealed class SegmentedSession : IDisposable
     public string DirectoryPath => _directory;
     public string? GameTitle { get; private set; }
 
-    public SegmentedSession(string directory, string? gameTitle = null, int audioTracks = 1)
+    const string TrackNamesFile = "audio-tracks.txt";
+
+    // Kept next to the segments, so a recovered recording gets its track names as well.
+    public static string[]? ReadTrackNames(string directory)
+    {
+        var path = Path.Combine(directory, TrackNamesFile);
+        try { return File.Exists(path) ? File.ReadAllLines(path) : null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    public SegmentedSession(string directory, string? gameTitle = null, int audioTracks = 1, IReadOnlyList<string>? trackNames = null)
     {
         _directory = directory;
         _newestAudio = Enumerable.Repeat(long.MinValue, audioTracks).ToArray();
         _audioStreams = Enumerable.Repeat(-1, audioTracks).ToArray();
         _lastAudio = Enumerable.Repeat(-1L, audioTracks).ToArray();
         System.IO.Directory.CreateDirectory(directory);
+        if (trackNames is { Count: > 1 }) File.WriteAllLines(Path.Combine(directory, TrackNamesFile), trackNames);
         SetGameTitle(gameTitle);
     }
 
@@ -309,10 +320,10 @@ internal sealed class SegmentedSession : IDisposable
     // One video track plus every audio track of AudioTrackLayout, with room to spare.
     internal const int MaxStreams = 8;
 
-    public static void Remux(IReadOnlyList<string> parts, string destination)
+    public static void Remux(IReadOnlyList<string> parts, string destination, IReadOnlyList<string>? names = null)
     {
         Join(parts, destination);
-        Mp4AudioTracks.PublishMix(destination);
+        Mp4AudioTracks.PublishMix(destination, names is { Count: > 1 } ? names : null);
     }
 
     static void Join(IReadOnlyList<string> parts, string destination)
@@ -536,14 +547,14 @@ internal sealed class SegmentedSession : IDisposable
     }
 }
 
-public sealed record ClipInfo(int Width, int Height, double FrameRate, int AudioTracks)
+public sealed record ClipInfo(int Width, int Height, double FrameRate, int AudioTracks, bool SeparateTracks = false)
 {
     // With separate tracks Spezi stores the full mix first and again last (see Mp4AudioTracks).
     public string AudioText => AudioTracks switch
     {
         0 => "No audio",
         1 => "1 track",
-        >= 4 => $"{AudioTracks - 2} separate tracks",
+        _ when SeparateTracks => $"{AudioTracks - 2} separate tracks",
         _ => $"{AudioTracks} tracks"
     };
 }
@@ -656,7 +667,7 @@ public static class MediaInspector
             using var video = reader.GetNativeMediaType((int)SourceReaderIndex.FirstVideoStream, 0);
             MediaFactory.MFGetAttributeSize(video, MediaTypeAttributeKeys.FrameSize, out var width, out var height);
             MediaFactory.MFGetAttributeRatio(video, MediaTypeAttributeKeys.FrameRate, out var numerator, out var denominator);
-            return new ClipInfo((int)width, (int)height, denominator > 0 ? numerator / (double)denominator : 0, audio);
+            return new ClipInfo((int)width, (int)height, denominator > 0 ? numerator / (double)denominator : 0, audio, audio >= 4 && Mp4AudioTracks.Inspect(path).MixTwice);
         }
         catch (SharpGen.Runtime.SharpGenException) { return new ClipInfo(0, 0, 0, 0); }
         finally { reader?.Dispose(); }

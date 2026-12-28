@@ -21,13 +21,16 @@ public partial class CapturePage
     int RecentCount => IsWide ? RecentColumns * 2 : 8;
     readonly Dictionary<string, (Grid Row, WpfProgressBar Bar)> _levelRows = new(StringComparer.Ordinal);
 
+    // The banner needs a little more room than the other pages for status, audio and buttons side by side.
+    const double BannerWidth = 1020;
+
     void InitializeWideLayout() => WideLayout.Watch(this, ApplyWide, width =>
     {
         var columns = IsWide ? Math.Clamp((int)(width / 250), 4, 8) : 4;
         if (columns == RecentColumns) return;
         RecentColumns = columns;
         if (IsVisible) RefreshClips();
-    });
+    }, BannerWidth);
 
     void ApplyWide(bool wide)
     {

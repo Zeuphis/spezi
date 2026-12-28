@@ -8,12 +8,12 @@ static class WideLayout
 {
     public const double Threshold = 900;
 
-    public static void Watch(FrameworkElement page, Action<bool> apply, Action<double>? resized = null)
+    public static void Watch(FrameworkElement page, Action<bool> apply, Action<double>? resized = null, double threshold = Threshold)
     {
         bool? wide = null;
         page.SizeChanged += (_, e) =>
         {
-            var next = e.NewSize.Width >= Threshold;
+            var next = e.NewSize.Width >= threshold;
             if (next != wide) apply((wide = next).Value);
             resized?.Invoke(e.NewSize.Width);
         };

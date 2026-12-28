@@ -36,8 +36,9 @@ internal static class Mp4AudioTracks
 
     // Only the first audio track is enabled, all form one alternate group, and a second entry for the
     // full mix is added at the end for Windows players. That entry points to the same audio data, so
-    // the file grows only by the size of its index. Files with a single audio track stay untouched.
-    public static void PublishMix(string path)
+    // the file grows only by the size of its index. Names appear in editors such as Premiere or VLC.
+    // Called on finished work files before they get their final name.
+    public static void PublishMix(string path, IReadOnlyList<string?>? names = null, bool addMixCopy = true)
     {
         try
         {
@@ -45,9 +46,10 @@ internal static class Mp4AudioTracks
             var moov = Boxes(file, 0, file.Length).FirstOrDefault(b => b.Type == "moov");
             if (moov.Type == null) return;
             var tracks = AudioTracks(file, moov);
-            if (tracks.Count < 2) return;
-            for (var i = 0; i < tracks.Count; i++)
-                Write(file, tracks[i].Trak.Start - 8, Describe(Read(file, tracks[i].Trak.Start - 8, tracks[i].HeaderAt + HeaderBytes), tracks[i].HeaderAt, i == 0, null));
+            if (tracks.Count == 0 || (tracks.Count == 1 && names is not { Count: 1 })) return;
+            if (tracks.Count > 1)
+                for (var i = 0; i < tracks.Count; i++)
+                    Write(file, tracks[i].Trak.Start - 8, Describe(Read(file, tracks[i].Trak.Start - 8, tracks[i].HeaderAt + HeaderBytes), tracks[i].HeaderAt, i == 0, null));
 
             // The index is the last box in files from the Media Foundation writer; growing it moves no media data.
             var header = Boxes(file, moov.Start, moov.End).FirstOrDefault(b => b.Type == "mvhd");
@@ -56,22 +58,84 @@ internal static class Mp4AudioTracks
                 AppLog.Info("The full mix could not be added as the last track: unexpected file layout.");
                 return;
             }
-            var size = BinaryPrimitives.ReadUInt32BigEndian(Read(file, moov.Start - 8, 4));
-            var (mix, mixHeader) = tracks[0];
-            var copy = Read(file, mix.Start - 8, (int)(mix.End - mix.Start + 8));
-            if (size <= 1 || BinaryPrimitives.ReadUInt32BigEndian(copy) != copy.Length) return;
             var nextId = BinaryPrimitives.ReadUInt32BigEndian(Read(file, header.End - 4, 4));
-            Write(file, file.Length, Describe(copy, mixHeader, false, nextId));
+            using var index = new MemoryStream();
+            index.Write(new byte[4]);
+            index.Write("moov"u8);
+            foreach (var box in Boxes(file, moov.Start, moov.End))
+            {
+                var bytes = Read(file, box.Start - 8, (int)(box.End - box.Start + 8));
+                if (box.Type == "mvhd" && addMixCopy && tracks.Count > 1) BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(bytes.Length - 4), nextId + 1);
+                index.Write(Named(file, box, bytes, tracks.FindIndex(t => t.Trak.Start == box.Start), names));
+            }
+            if (addMixCopy && tracks.Count > 1)
+            {
+                var (mix, mixHeader) = tracks[0];
+                var copy = Read(file, mix.Start - 8, (int)(mix.End - mix.Start + 8));
+                index.Write(Named(file, mix, Describe(copy, mixHeader, false, nextId), 0, names));
+            }
+            var result = index.ToArray();
+            BinaryPrimitives.WriteUInt32BigEndian(result, (uint)result.Length);
+            Write(file, moov.Start - 8, result);
             file.Flush(true);
-            // Until this size is written the added bytes are not part of the index, so the file is valid at every step.
-            Write(file, header.End - 4, BigEndian(nextId + 1));
-            Write(file, moov.Start - 8, BigEndian(size + (uint)copy.Length));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // The video itself is complete; only the default-track hints are missing.
             AppLog.Error("The default audio track could not be marked.", ex);
         }
+    }
+
+    // Adds a user data box with the track name at the end of a track box.
+    static byte[] Named(FileStream file, (string Type, long Start, long End) box, byte[] bytes, int track, IReadOnlyList<string?>? names)
+    {
+        if (track < 0 || names == null || track >= names.Count || names[track] is not { Length: > 0 } name) return bytes;
+        if (BinaryPrimitives.ReadUInt32BigEndian(bytes) != bytes.Length || Boxes(file, box.Start, box.End).Any(b => b.Type == "udta")) return bytes;
+        var text = Encoding.UTF8.GetBytes(name);
+        var result = new byte[bytes.Length + 16 + text.Length];
+        bytes.CopyTo(result, 0);
+        var at = bytes.Length;
+        BinaryPrimitives.WriteUInt32BigEndian(result.AsSpan(at), (uint)(16 + text.Length));
+        "udta"u8.CopyTo(result.AsSpan(at + 4));
+        BinaryPrimitives.WriteUInt32BigEndian(result.AsSpan(at + 8), (uint)(8 + text.Length));
+        "name"u8.CopyTo(result.AsSpan(at + 12));
+        text.CopyTo(result.AsSpan(at + 16));
+        BinaryPrimitives.WriteUInt32BigEndian(result, (uint)result.Length);
+        return result;
+    }
+
+    // Names of all audio tracks in file order, and whether the last one is the second entry of the full
+    // mix, which only files with separate tracks from Spezi have. Empty for files that are not MP4.
+    public static (List<string?> Names, bool MixTwice) Inspect(string path)
+    {
+        try
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var moov = Boxes(file, 0, file.Length).FirstOrDefault(b => b.Type == "moov");
+            if (moov.Type == null) return ([], false);
+            var tracks = AudioTracks(file, moov);
+            var names = tracks.Select(track =>
+            {
+                var data = Child(file, track.Trak, "udta");
+                var name = data.Type == null ? default : Child(file, data, "name");
+                return name.Type == null || name.End - name.Start is <= 0 or > 200 ? null : Encoding.UTF8.GetString(Read(file, name.Start, (int)(name.End - name.Start)));
+            }).ToList();
+            return (names, tracks.Count >= 3 && FirstChunk(file, tracks[0].Trak) is { } first && first == FirstChunk(file, tracks[^1].Trak));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ([], false); }
+    }
+
+    static (string Type, long Start, long End) Child(FileStream file, (string Type, long Start, long End) box, string type) =>
+        Boxes(file, box.Start, box.End).FirstOrDefault(b => b.Type == type);
+
+    static long? FirstChunk(FileStream file, (string Type, long Start, long End) trak)
+    {
+        var box = trak;
+        foreach (var type in new[] { "mdia", "minf", "stbl" })
+            if ((box = Child(file, box, type)).Type == null) return null;
+        var offsets = Boxes(file, box.Start, box.End).FirstOrDefault(b => b.Type is "stco" or "co64");
+        if (offsets.Type == null || offsets.End - offsets.Start < 16) return null;
+        return offsets.Type == "stco" ? BinaryPrimitives.ReadUInt32BigEndian(Read(file, offsets.Start + 8, 4)) : BinaryPrimitives.ReadInt64BigEndian(Read(file, offsets.Start + 8, 8));
     }
 
     const int HeaderBytes = 48;
@@ -108,13 +172,6 @@ internal static class Mp4AudioTracks
     {
         file.Position = position;
         file.Write(bytes);
-    }
-
-    static byte[] BigEndian(uint value)
-    {
-        var bytes = new byte[4];
-        BinaryPrimitives.WriteUInt32BigEndian(bytes, value);
-        return bytes;
     }
 
     static List<(string Type, long Start, long End)> Boxes(FileStream file, long start, long end)

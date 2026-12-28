@@ -73,7 +73,8 @@ static partial class SelfTest
             ((CapturePage)Page()).PreviewReplayOn(false);
             Wide(false);
             Check(Where("HeroCard", "StatusText", "ClipButton", "RecordButton", "AudioRow", "RecentList") == compact, "recording returns to exactly the same compact layout" + compact);
-            body.LayoutTransform = new ScaleTransform(0.55, 0.55); window.Width = 520; Settle();
+            body.LayoutTransform = new ScaleTransform(0.55, 0.55); window.Width = 564; Settle();
+            Check(((CapturePage)Page()).IsWide, "banner is used at this width");
             Check(Bounds("StatusSub").Right < Bounds("AudioRow").Left, $"no overlap just above the threshold ({Page().ActualWidth:0})" + Where("StatusSub", "AudioRow", "ClipButton"));
             Capture("recording-threshold.png");
 

@@ -122,10 +122,12 @@ public sealed partial class Recorder : IDisposable
         long audibleAt;
         bool expectsAudio;
         string audioSources;
+        string[] trackNames;
         lock (_gate)
         {
             if (!_replayEnabled)
                 throw new InvalidOperationException("Replay is not active.");
+            trackNames = _trackNames;
             (video, audio, buffered) = _replay.Snapshot();
             videoType = CloneType(_videoEncoder?.OutputType);
             audioType = CloneType(_audioEncoders.FirstOrDefault()?.OutputType);
@@ -153,7 +155,7 @@ public sealed partial class Recorder : IDisposable
                 EnsureWritable(directory);
                 var path = Path.Combine(directory, RecordingNames.Create("Clip", gameTitle));
                 var pendingPath = PendingPath(path);
-                WritePackets(pendingPath, videoType, audioType, video, audio);
+                WritePackets(pendingPath, videoType, audioType, video, audio, trackNames);
                 File.Move(pendingPath, path);
                 AppLog.Info(DescribeClip(video, stats));
                 // Audio newer than the clip start means at least one audible block is inside the clip.
@@ -185,7 +187,7 @@ public sealed partial class Recorder : IDisposable
             var folder = Path.Combine(_sessionRoot,
                 DateTime.Now.ToString("yyyyMMdd_HHmmss_fff") + "_" + Guid.NewGuid().ToString("N"));
             var recentGame = _replayEnabled && (_clock?.Now() ?? 0) - _gameLastSeen <= request.ReplayDuration.Ticks ? _replayGameTitle : null;
-            _session = new SegmentedSession(folder, request.GameTitle ?? recentGame, Math.Max(1, _audioEncoders.Length));
+            _session = new SegmentedSession(folder, request.GameTitle ?? recentGame, Math.Max(1, _audioEncoders.Length), _trackNames);
             if (_videoEncoder?.OutputType != null)
                 _session.SetTypes(_videoEncoder.OutputType, _audioEncoders.FirstOrDefault()?.OutputType);
             _sessionEnabled = true;
@@ -207,6 +209,8 @@ public sealed partial class Recorder : IDisposable
             return _sessionStopTask;
         }
     }
+
+    string[] _trackNames = [];
 
     string? StopSession()
     {
@@ -238,7 +242,7 @@ public sealed partial class Recorder : IDisposable
                 EnsureWritable(directory);
                 var destination = Path.Combine(directory, RecordingNames.Create("Recording", session.GameTitle));
                 var pendingPath = PendingPath(destination);
-                SegmentedSession.Remux(parts, pendingPath);
+                SegmentedSession.Remux(parts, pendingPath, SegmentedSession.ReadTrackNames(session.DirectoryPath));
                 File.Move(pendingPath, destination);
                 path = destination;
                 try { System.IO.Directory.Delete(session.DirectoryPath, true); } catch (Exception ex) { AppLog.Error("Session folder could not be removed; parts are kept.", ex); }
@@ -405,6 +409,7 @@ public sealed partial class Recorder : IDisposable
         _videoEncoder = new H264Encoder();
         _videoEncoder.Packet += OnVideoPacket;
         var tracks = AudioTrackLayout.Resolve(request.Settings);
+        _trackNames = AudioTrackLayout.Names(tracks);
         _audioEncoders = tracks.Select((_, track) => new AacEncoder(track)).ToArray();
         foreach (var encoder in _audioEncoders)
         {

@@ -192,12 +192,12 @@ public sealed class MultiTrackFileTests : IDisposable
         return result;
     }
 
-    sealed record Media(EncodedPacket[] Video, EncodedPacket[] Audio, IMFMediaType VideoType, IMFMediaType AudioType) : IDisposable
+    internal sealed record Media(EncodedPacket[] Video, EncodedPacket[] Audio, IMFMediaType VideoType, IMFMediaType AudioType) : IDisposable
     {
         public void Dispose() { VideoType.Dispose(); AudioType.Dispose(); }
     }
 
-    static Media Encode(int seconds)
+    internal static Media Encode(int seconds, Func<int, double, double>? signal = null)
     {
         const int width = 640, height = 360, fps = 30;
         var video = new List<EncodedPacket>();
@@ -237,7 +237,7 @@ public sealed class MultiTrackFileTests : IDisposable
                 for (var i = 0; i < 960; i++)
                 {
                     var time = (block * 960 + i) / 48000d;
-                    var value = (short)(Math.Sin(2 * Math.PI * 220 * (track + 1) * time) * 8000);
+                    var value = (short)((signal?.Invoke(track, time) ?? Math.Sin(2 * Math.PI * 220 * (track + 1) * time)) * 8000);
                     for (var channel = 0; channel < 2; channel++)
                         BitConverter.TryWriteBytes(pcm.AsSpan(i * 4 + channel * 2), value);
                 }

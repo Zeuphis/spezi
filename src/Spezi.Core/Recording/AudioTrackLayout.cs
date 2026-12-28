@@ -24,6 +24,17 @@ internal static class AudioTrackLayout
         return tracks.Count > 2 ? [.. tracks] : MixOnly;
     }
 
+    // Shown by editors and by the Trim tab.
+    public static string Name(AudioTrackKind kind) => kind switch
+    {
+        AudioTrackKind.Mix => "Mix",
+        AudioTrackKind.Apps => "Game",
+        AudioTrackKind.VoiceChat => "Voice",
+        _ => "Mic"
+    };
+
+    public static string[] Names(IEnumerable<AudioTrackKind> tracks) => [.. tracks.Select(Name)];
+
     // Index of the isolated track for a source; 0 means it is only part of the mix.
     public static int IndexFor(AudioTrackKind[] tracks, bool microphone, string sourceId) =>
         Math.Max(0, Array.IndexOf(tracks, microphone ? AudioTrackKind.Microphone
