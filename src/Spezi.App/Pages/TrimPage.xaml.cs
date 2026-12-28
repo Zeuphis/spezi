@@ -61,7 +61,7 @@ public partial class TrimPage : System.Windows.Controls.UserControl
         _runner.Saved += AfterSave;
         PreviewKeyDown += Keys;
         WideLayout.Watch(this, ApplyWide);
-        Loaded += (_, _) => { Focus(); LoadLibrary(); ShowStatus(); };
+        Loaded += (_, _) => { if (Environment.GetEnvironmentVariable("SPEZI_VARIANT") != "nofocus") Focus(); LoadLibrary(); ShowStatus(); };
         ShowEditor(false);
     }
 

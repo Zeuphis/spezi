@@ -81,10 +81,13 @@ static partial class SelfTest
             var edit = Page().Edit!;
             edit.Split(2 * TimeSpan.TicksPerSecond); edit.Split(5 * TimeSpan.TicksPerSecond); edit.ToggleScene(1); edit.ToggleMute(1);
             Settle();
-            Capture("trim-edited.png");
+            var variant = Environment.GetEnvironmentVariable("SPEZI_VARIANT") ?? ""; // TEMPDIAG
+            if (variant != "nocapture") Capture("trim-edited.png");
+            if (variant == "wait") Settle(1500);
             Check(TrimDrafts.Exists(clip), "the edit is stored without saving");
             // The same as after a crash: the page is gone, a new one starts from the file.
-            Click("GalleryNav"); Settle(1500);
+            Note("INFO before leaving"); Click(variant == "settings" ? "SettingsNav" : variant == "capturepage" ? "CaptureNav" : "GalleryNav"); Note("INFO left"); Settle(1500); Note("INFO settled");
+            if (variant != "") throw new Exception("variant done"); // TEMPDIAG
             Check(body.Content is not TrimPage, "leaving the tab drops the page");
             Click("TrimNav");
             PumpUntil(() => Page().Ready, TimeSpan.FromSeconds(20)); Settle();

@@ -2,6 +2,10 @@ name: Compare
 on: pull_request
 jobs:
   hang:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [base, nocapture, wait, settings, capturepage, nofocus, wide]
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -9,14 +13,14 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: 9.0.x }
       - shell: pwsh
+        env: { SPEZI_VARIANT: "${{ matrix.variant }}" }
         run: |
           dotnet build src/Spezi.App/Spezi.App.csproj -c Release -p:SpeziSelfTests=true -o out | Out-Null
-          dotnet tool install -g dotnet-stack | Out-Null
-          foreach ($i in 1..12 | Where-Object { !$done }) {
-            $p = Start-Process out/Spezi.exe -ArgumentList "--trim-test","shots/$i" -PassThru
-            if (!$p.WaitForExit(75000)) { "HANG in run $i"; Get-Content "shots/$i/result.txt" -Tail 3
-              $cdb = "C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe"; "INFO cdb $(Test-Path $cdb)"
-              if (!$done) { $done = $true; & $cdb -y 'srv*C:\sym*https://msdl.microsoft.com/download/symbols' -p $p.Id -c '~* kc 45; qd' 2>&1 | ForEach-Object { "STACK $_" } }
-              $p.Kill() }
-            else { "RUN $i " + (Get-Content "shots/$i/result.txt" -Tail 1); Select-String -Path "shots/$i/result.txt" -Pattern FAIL | ForEach-Object Line }
+          $hang = 0; $where = @()
+          $test = if ($env:SPEZI_VARIANT -eq 'wide') { '--wide-layout-test' } else { '--trim-test' }
+          $clock = [Diagnostics.Stopwatch]::StartNew(); $n = 0
+          while ($clock.Elapsed.TotalSeconds -lt 390 -and $n -lt 20) { $n++
+            $p = Start-Process out/Spezi.exe -ArgumentList $test,"shots/$n" -PassThru
+            if (!$p.WaitForExit(50000)) { $hang++; $where += (Get-Content "shots/$n/result.txt" -Tail 1); $p.Kill() }
           }
+          "INFO variant $env:SPEZI_VARIANT hangs $hang of $n | $($where -join ' | ')"
