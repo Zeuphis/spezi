@@ -536,6 +536,18 @@ internal sealed class SegmentedSession : IDisposable
     }
 }
 
+public sealed record ClipInfo(int Width, int Height, double FrameRate, int AudioTracks)
+{
+    // With separate tracks Spezi stores the full mix first and again last (see Mp4AudioTracks).
+    public string AudioText => AudioTracks switch
+    {
+        0 => "No audio",
+        1 => "1 track",
+        >= 4 => $"{AudioTracks - 2} separate tracks",
+        _ => $"{AudioTracks} tracks"
+    };
+}
+
 public static class MediaInspector
 {
     public static TimeSpan GetDuration(string path)
@@ -630,6 +642,24 @@ public static class MediaInspector
         {
             reader?.Dispose();
         }
+    }
+
+    // Picture size, frame rate and number of audio tracks; zeros when the file cannot be read.
+    public static ClipInfo Describe(string path)
+    {
+        MfBootstrap.Ensure();
+        IMFSourceReader? reader = null;
+        try
+        {
+            reader = MediaFactory.MFCreateSourceReaderFromURL(path, null!);
+            var audio = Mp4AudioTracks.ReaderIndexes(reader).Count;
+            using var video = reader.GetNativeMediaType((int)SourceReaderIndex.FirstVideoStream, 0);
+            MediaFactory.MFGetAttributeSize(video, MediaTypeAttributeKeys.FrameSize, out var width, out var height);
+            MediaFactory.MFGetAttributeRatio(video, MediaTypeAttributeKeys.FrameRate, out var numerator, out var denominator);
+            return new ClipInfo((int)width, (int)height, denominator > 0 ? numerator / (double)denominator : 0, audio);
+        }
+        catch (SharpGen.Runtime.SharpGenException) { return new ClipInfo(0, 0, 0, 0); }
+        finally { reader?.Dispose(); }
     }
 
     public static (bool HasVideo, bool HasAudio, TimeSpan Duration) Probe(string path)

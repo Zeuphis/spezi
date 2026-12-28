@@ -19,6 +19,7 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
     {
         InitializeComponent();
         MakeSectionsCollapsible();
+        InitializeWideLayout();
         SettingsScroll.PreviewMouseWheel += ChainWheel;
         _controller = controller;
         VersionText.Text = "Spezi v" + AppVersionText();
@@ -124,6 +125,27 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
                 host.BeginAnimation(HeightProperty, animation);
             }
             _sectionToggles.Add(Toggle);
+            _sections.Add(new Section
+            {
+                Title = title, Glyph = FindGlyph(header) ?? "\uE713", Card = card, Hit = hit, Chevron = chevron, Panel = panel, Host = host, Body = body,
+                Expanded = () => expanded,
+                SetExpanded = open =>
+                {
+                    // Without animation: used when the layout changes or the wide menu switches sections.
+                    host.BeginAnimation(HeightProperty, null);
+                    host.Height = double.NaN;
+                    if (open != expanded)
+                    {
+                        expanded = open;
+                        if (ReferenceEquals(body, _audioBody ??= FindAudioBody(body))) { _audioExpanded = open; if (open) BuildApplications(); UpdateLevels(); }
+                        System.Windows.Automation.AutomationProperties.SetName(hit, title + (expanded ? " (expanded)" : " (collapsed)"));
+                        chevron.Text = expanded ? "\uE70E" : "\uE70D";
+                        var corner = Math.Max(0, card.CornerRadius.TopLeft - 1);
+                        hit.CornerRadius = expanded ? new CornerRadius(corner, corner, 0, 0) : new CornerRadius(corner);
+                    }
+                    host.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+                }
+            });
             hit.MouseLeftButtonUp += (_, e) => { if (e.OriginalSource is DependencyObject d && IsInsideButton(d, hit)) return; Toggle(); e.Handled = true; };
             hit.KeyDown += (_, e) => { if (e.Key is System.Windows.Input.Key.Enter or System.Windows.Input.Key.Space) { Toggle(); e.Handled = true; } };
         }
@@ -159,6 +181,18 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
         for (var d = source; d != null && d != stop; d = VisualTreeHelper.GetParent(d))
             if (d is System.Windows.Controls.Primitives.ButtonBase) return true;
         return false;
+    }
+
+    // The audio section moves its children between columns, so it is remembered once.
+    StackPanel? _audioBody;
+    StackPanel? FindAudioBody(StackPanel body) => body.IsAncestorOf(ApplicationAudioPanel) ? body : null;
+
+    static string? FindGlyph(DependencyObject root)
+    {
+        if (root is TextBlock { Text.Length: 1 } t && t.Text[0] >= '\uE000') return t.Text;
+        foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
+            if (FindGlyph(child) is string found) return found;
+        return null;
     }
 
     static string? FindTitle(DependencyObject root)

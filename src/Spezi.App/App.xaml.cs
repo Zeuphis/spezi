@@ -140,6 +140,12 @@ public partial class App : System.Windows.Application
             Shutdown(SelfTest.RunUiScreenshots(e.Args[1]));
             return;
         }
+        if (e.Args.Length >= 2 && e.Args[0].Equals("--wide-layout-test", StringComparison.OrdinalIgnoreCase))
+        {
+            Shutdown(SelfTest.RunWideLayout(e.Args[1]));
+            return;
+        }
+
         if (e.Args.Length >= 2 && e.Args[0].Equals("--gallery-design-test", StringComparison.OrdinalIgnoreCase))
         {
             Shutdown(SelfTest.RunGalleryDesign(e.Args[1]));
