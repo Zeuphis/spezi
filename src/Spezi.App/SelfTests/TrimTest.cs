@@ -30,6 +30,21 @@ static partial class SelfTest
             var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
             using var stream = File.Create(Path.Combine(directory, name)); encoder.Save(stream);
         }
+        // TEMPDIAG
+        var started = new System.Collections.Concurrent.ConcurrentDictionary<string, int>();
+        var field = typeof(System.Windows.Threading.DispatcherOperation).GetField("_method", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        var hooks = System.Windows.Threading.Dispatcher.CurrentDispatcher.Hooks;
+        string Name(System.Windows.Threading.DispatcherOperation op) => op.Priority + " " + ((Delegate?)field?.GetValue(op))?.Method.DeclaringType + "." + ((Delegate?)field?.GetValue(op))?.Method.Name;
+        hooks.OperationStarted += (_, a) => started.AddOrUpdate("start " + Name(a.Operation), 1, (_, n) => n + 1);
+        hooks.OperationPosted += (_, a) => started.AddOrUpdate("post " + Name(a.Operation), 1, (_, n) => n + 1);
+        new Thread(() =>
+        {
+            Thread.Sleep(50000);
+            var before = started.ToDictionary(x => x.Key, x => x.Value);
+            Thread.Sleep(5000);
+            using var self = System.Diagnostics.Process.GetCurrentProcess();
+            File.AppendAllLines(Path.Combine(directory, "result.txt"), started.Select(x => (x.Key, Count: x.Value - before.GetValueOrDefault(x.Key), x.Value)).OrderByDescending(x => x.Count).ThenByDescending(x => x.Value).Take(14).Select(x => $"STACK +{x.Count} ({x.Value}) {x.Key}").Append($"STACK cpu {self.TotalProcessorTime}"));
+        }) { IsBackground = true }.Start();
         try
         {
             var folder = Path.Combine(directory, "library", "Overwatch");

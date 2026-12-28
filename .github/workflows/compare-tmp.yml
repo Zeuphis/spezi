@@ -1,33 +1,6 @@
 name: Compare
 on: pull_request
 jobs:
-  compare:
-    runs-on: windows-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - uses: actions/setup-dotnet@v4
-        with: { dotnet-version: 9.0.x }
-      - shell: pwsh
-        run: |
-          ./tools/Install-InnoSetup.ps1
-          git worktree add ../old v1.6.0
-          ./installer/Build-Installer.ps1 -CompilerPath $env:ISCC | Out-Null
-          Get-ChildItem -Recurse -Filter *.exe | Where-Object Name -match 'Setup' | ForEach-Object { "INFO 1.7.0 $($_.Name) $($_.Length)" }
-          foreach ($v in @(@('1.6.0', (Resolve-Path ../old).Path), @('1.7.0', (Get-Location).Path))) {
-            dotnet publish "$($v[1])/src/Spezi.App/Spezi.App.csproj" -c Release -r win-x64 --self-contained -o "$env:RUNNER_TEMP/$($v[0])" | Out-Null
-          }
-          foreach ($round in 1..4) { foreach ($v in '1.6.0', '1.7.0') {
-            $watch = [Diagnostics.Stopwatch]::StartNew()
-            $p = Start-Process "$env:RUNNER_TEMP/$v/Spezi.exe" -PassThru
-            while ($p.MainWindowHandle -eq 0 -and $watch.ElapsedMilliseconds -lt 20000) { Start-Sleep -Milliseconds 10; $p.Refresh() }
-            $ms = $watch.ElapsedMilliseconds
-            Start-Sleep 8; $p.Refresh()
-            $cpu = $p.TotalProcessorTime; Start-Sleep 5; $p.Refresh()
-            "INFO round $round $v window $ms ms, private $([math]::Round($p.PrivateMemorySize64/1MB)) MB, idle cpu $([math]::Round(($p.TotalProcessorTime-$cpu).TotalMilliseconds)) ms in 5 s"
-            $p.Kill(); $p.WaitForExit()
-          } }
   hang:
     runs-on: windows-latest
     timeout-minutes: 25
@@ -39,8 +12,8 @@ jobs:
         run: |
           dotnet build src/Spezi.App/Spezi.App.csproj -c Release -p:SpeziSelfTests=true -o out | Out-Null
           dotnet tool install -g dotnet-stack | Out-Null
-          foreach ($i in 1..10) {
+          foreach ($i in 1..7) {
             $p = Start-Process out/Spezi.exe -ArgumentList "--trim-test","shots/$i" -PassThru
-            if (!$p.WaitForExit(75000)) { "HANG in run $i"; Get-Content "shots/$i/result.txt" -Tail 1; dotnet-stack report -p $p.Id | ForEach-Object { "STACK $_" }; $p.Kill() }
+            if (!$p.WaitForExit(75000)) { "HANG in run $i"; Get-Content "shots/$i/result.txt" -Tail 17; $p.Kill() }
             else { "RUN $i " + (Get-Content "shots/$i/result.txt" -Tail 1); Select-String -Path "shots/$i/result.txt" -Pattern FAIL | ForEach-Object Line }
           }
