@@ -3,6 +3,7 @@ using Spezi.Core;
 using Spezi.Core.Recording;
 using Spezi.Core.Trim;
 using Vortice.MediaFoundation;
+using Xunit;
 
 namespace Spezi.Tests;
 
