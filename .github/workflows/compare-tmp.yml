@@ -12,8 +12,11 @@ jobs:
         run: |
           dotnet build src/Spezi.App/Spezi.App.csproj -c Release -p:SpeziSelfTests=true -o out | Out-Null
           dotnet tool install -g dotnet-stack | Out-Null
-          foreach ($i in 1..12) {
+          foreach ($i in 1..12 | Where-Object { !$done }) {
             $p = Start-Process out/Spezi.exe -ArgumentList "--trim-test","shots/$i" -PassThru
-            if (!$p.WaitForExit(75000)) { "HANG in run $i"; Get-Content "shots/$i/result.txt" -Tail 3; $p.Kill() }
+            if (!$p.WaitForExit(75000)) { "HANG in run $i"; Get-Content "shots/$i/result.txt" -Tail 3
+              $cdb = "C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe"; "INFO cdb $(Test-Path $cdb)"
+              if (!$done) { $done = $true; & $cdb -y 'srv*C:\sym*https://msdl.microsoft.com/download/symbols' -p $p.Id -c '~* kc 45; qd' 2>&1 | ForEach-Object { "STACK $_" } }
+              $p.Kill() }
             else { "RUN $i " + (Get-Content "shots/$i/result.txt" -Tail 1); Select-String -Path "shots/$i/result.txt" -Pattern FAIL | ForEach-Object Line }
           }
