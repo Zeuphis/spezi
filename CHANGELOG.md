@@ -4,6 +4,12 @@ All notable changes to Spezi. The version is defined once in `Directory.Build.pr
 
 ## Unreleased
 
+- **Trim tab:** cut clips without leaving Spezi. Set start and end, split, and remove scenes from the middle; undo and redo everything. Select clips in the gallery and choose Trim, or add any other video. Zoom with the mouse wheel. Keys: Space, arrow keys (one frame), I, O, S, Del, Ctrl+Z, Ctrl+Y, Ctrl+S.
+- **Audio tracks in the Trim tab:** game, voice and microphone each have their own waveform. Click a symbol to turn a track off, right-click for its volume. The full mix is rebuilt to match. Other videos show the tracks they have.
+- **Fast or exact:** cutting only start and end copies the video without quality loss; it can begin up to about two seconds earlier, and the exact amount is shown before saving. "Exact cut", and every removed scene, encodes the video again.
+- **Nothing gets lost:** the original is never edited. Every step is stored at once and comes back after a crash. Saving runs in its own low-priority process, and a replaced original goes to the Recycle Bin only after the new file is complete and checked.
+- **Large window:** from about 900 pixels the pages use the whole width: a replay banner with levels above your clips, game folders and clip details in the gallery, a section menu in the settings. The small window looks as before.
+- **Separate audio tracks are on by default** and are now named in the file (Game, Voice, Mic). You can switch them off under Settings › Audio.
 - **Beta versions:** Settings › Background › "Get beta versions" offers new features early. Without it only finished versions are offered. Beta builds keep getting betas and later the finished version.
 - **Updates without the wizard:** "Update" downloads with a progress bar, then "Restart" closes Spezi, installs the update into the same folder and starts Spezi again. If the update fails, the previous version starts again.
 - **Automatic check twice a day** in addition to the check at startup. Nothing is installed without your click.

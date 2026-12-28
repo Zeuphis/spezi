@@ -574,14 +574,24 @@ public partial class TrimPage : System.Windows.Controls.UserControl
         SavePanel.IsOpen = true;
     }
 
-    void ExactChanged(object sender, RoutedEventArgs e) => ExplainCut();
+    // The user's choice for one piece; with removed scenes the switch is only shown as on.
+    bool _exact, _showingExact;
+    void ExactChanged(object sender, RoutedEventArgs e)
+    {
+        if (_showingExact) return;
+        _exact = ExactBox.IsChecked == true;
+        ExplainCut();
+    }
 
     async void ExplainCut()
     {
         if (_edit is not { } edit || _clip is not { } clip) return;
         var pieces = edit.Kept.Count;
         ExactBox.IsEnabled = pieces == 1;
-        if (pieces > 1) { ExactBox.IsChecked = true; ExactText.Text = "Scenes were removed: the video is encoded again. Takes longer."; return; }
+        _showingExact = true;
+        ExactBox.IsChecked = pieces > 1 || _exact;
+        _showingExact = false;
+        if (pieces > 1) { ExactText.Text = "Scenes were removed: the video is encoded again. Takes longer."; return; }
         if (ExactBox.IsChecked == true) { ExactText.Text = "Cuts exactly where you set it. The video is encoded again, which takes longer."; return; }
         var start = edit.Kept[0].Start;
         ExactText.Text = "Fast and without quality loss.";
@@ -603,7 +613,7 @@ public partial class TrimPage : System.Windows.Controls.UserControl
         SavePanel.IsOpen = false;
         if (_edit is not { } edit || _clip is not { } clip) return;
         SaveDraft();
-        _ = _runner.Start(clip, edit, _tracks, ExactBox.IsChecked == true, replace);
+        _ = _runner.Start(clip, edit, _tracks, _exact, replace);
     }
 
     void AfterSave(string clip, string result, bool replaced)
