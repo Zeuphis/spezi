@@ -148,6 +148,12 @@ public partial class App : System.Windows.Application
             Shutdown(SelfTest.RunWideLayout(e.Args[1]));
             return;
         }
+        if (e.Args.Length >= 2 && e.Args[0].Equals("--stall-test", StringComparison.OrdinalIgnoreCase))
+        {
+            var folder = e.Args[1];
+            Shutdown(Task.Run(() => SelfTest.RunStall(folder)).GetAwaiter().GetResult());
+            return;
+        }
         if (e.Args.Length >= 2 && e.Args[0].Equals("--trim-test", StringComparison.OrdinalIgnoreCase))
         {
             Shutdown(SelfTest.RunTrim(e.Args[1]));

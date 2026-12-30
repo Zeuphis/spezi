@@ -53,7 +53,9 @@ internal sealed class ReplayBuffer
     {
         lock (_gate)
         {
-            return (_video.ToArray(), _audio.ToArray(), BufferedUnlocked());
+            // Sound never runs on past the picture: a player would show the last image for the rest of it.
+            var end = _video.Count == 0 ? long.MinValue : _video.Last!.Value.Timestamp + TimeSpan.TicksPerSecond / 2;
+            return (_video.ToArray(), _audio.Where(p => p.Timestamp <= end).ToArray(), BufferedUnlocked());
         }
     }
 
@@ -77,15 +79,17 @@ internal sealed class ReplayBuffer
 
     void Trim()
     {
-        if (_video.Count == 0)
+        // The newest packet of either kind sets the time. If the picture stops, old video has to age out
+        // and sound must not pile up behind it.
+        var newest = Math.Max(_video.Last?.Value.Timestamp ?? long.MinValue, _audio.Last?.Value.Timestamp ?? long.MinValue);
+        if (newest == long.MinValue)
             return;
-        var newest = _video.Last!.Value.Timestamp;
         var cutoff = newest - _window.Ticks;
         while (_video.Count > 0 && _video.First!.Value.Timestamp < cutoff)
             Drop(_video);
         while (_video.Count > 0 && !_video.First!.Value.IsKeyframe)
             Drop(_video);
-        var start = _video.Count == 0 ? long.MaxValue : _video.First!.Value.Timestamp;
+        var start = _video.Count == 0 ? cutoff : _video.First!.Value.Timestamp;
         while (_audio.Count > 0 && _audio.First!.Value.Timestamp < start)
             Drop(_audio);
 

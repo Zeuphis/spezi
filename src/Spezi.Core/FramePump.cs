@@ -208,6 +208,16 @@ sealed class FramePump : IDisposable
         }
     }
 
+    // False when the capture thread hangs in the graphics driver; its objects must then stay alive.
+    public bool Abandon()
+    {
+        _running = false;
+        _wake.Set();
+        if (_thread != null && !_thread.Join(TimeSpan.FromSeconds(5))) return false;
+        Dispose();
+        return true;
+    }
+
     public void Dispose()
     {
         _running = false;

@@ -56,6 +56,7 @@ public sealed partial class Recorder : IDisposable
         _audio.DeviceSwitched += (message, warning) => Raise(warning ? NoticeKind.AudioDeviceLost : NoticeKind.Information, message);
         _deviceChanged = () => AudioDevicesChanged?.Invoke();
         AudioDeviceWatcher.Instance.Subscribe(_deviceChanged);
+        _stallTimer = new Timer(_ => CheckPicture(), null, 1000, 1000);
         _audio.ApplicationUnavailable += name => Raise(NoticeKind.AudioDeviceLost, $"Audio from “{name}” could not be started. Spezi will retry.");
     }
 
@@ -143,7 +144,7 @@ public sealed partial class Recorder : IDisposable
         {
             videoType?.Dispose();
             audioType?.Dispose();
-            throw new InvalidOperationException("The replay buffer is still empty. Wait a moment and try again.");
+            throw new InvalidOperationException("There is no picture in the replay buffer yet. Wait a moment and try again.");
         }
 
         return Task.Run(() =>
@@ -388,6 +389,34 @@ public sealed partial class Recorder : IDisposable
         if (hardware.Count == 0 && !request.Settings.AllowSoftwareEncoder)
             throw new InvalidOperationException("No hardware encoder found. Enable software encoding only if you accept the additional CPU usage.");
 
+        var (window, monitor) = OpenGraphics(request);
+        _clock = new MediaClock();
+        _frameStats = new FrameStats();
+        var tracks = AudioTrackLayout.Resolve(request.Settings);
+        _trackNames = AudioTrackLayout.Names(tracks);
+        _audioEncoders = tracks.Select((_, track) => new AacEncoder(track)).ToArray();
+        foreach (var encoder in _audioEncoders)
+        {
+            encoder.Packet += OnAudioPacket;
+            encoder.Start();
+        }
+        AppLog.Info("Audio tracks: " + string.Join(", ", tracks));
+        StartVideoEncoder(request);
+        _session?.SetTypes(_videoEncoder!.OutputType!, _audioEncoders[0].OutputType);
+        var isolate = Environment.GetEnvironmentVariable("SPEZI_ISOLATE") ?? "all";
+        AppLog.Info("Isolate=" + isolate);
+        if (isolate is "all" or "audio")
+            _audio.Start(request.Settings, _clock, request.Capture);
+        if (isolate is "all" or "video")
+            StartPump(request, window, monitor);
+        _pipeline = true;
+        _encodedFrames = 0;
+        _captureWindowStart = Environment.TickCount64;
+        AppLog.Info("Pipeline started. Encoder=" + _videoEncoder!.Name);
+    }
+
+    (nint Window, nint Monitor) OpenGraphics(RecordingRequest request)
+    {
         DisplayEntry display;
         nint window = 0;
         if (request.Capture.Kind == CaptureKind.Window)
@@ -403,42 +432,28 @@ public sealed partial class Recorder : IDisposable
         }
 
         _graphics = GraphicsDevice.CreateForMonitor(display.MonitorHandle);
-        _clock = new MediaClock();
-        _frameStats = new FrameStats();
         _converter = new ColorConverter(_graphics.Device, _graphics.Context);
+        return (window, display.MonitorHandle);
+    }
+
+    void StartVideoEncoder(RecordingRequest request)
+    {
         _videoEncoder = new H264Encoder();
         _videoEncoder.Packet += OnVideoPacket;
-        var tracks = AudioTrackLayout.Resolve(request.Settings);
-        _trackNames = AudioTrackLayout.Names(tracks);
-        _audioEncoders = tracks.Select((_, track) => new AacEncoder(track)).ToArray();
-        foreach (var encoder in _audioEncoders)
-        {
-            encoder.Packet += OnAudioPacket;
-            encoder.Start();
-        }
-        AppLog.Info("Audio tracks: " + string.Join(", ", tracks));
         _videoEncoder.Start(
-            _graphics.Device,
+            _graphics!.Device,
             request.Settings.Width,
             request.Settings.Height,
             request.Settings.FrameRate,
             request.Settings.VideoBitrateKbps,
             request.Settings.AllowSoftwareEncoder,
             _graphics.VendorId);
-        _session?.SetTypes(_videoEncoder.OutputType!, _audioEncoders[0].OutputType);
-        var isolate = Environment.GetEnvironmentVariable("SPEZI_ISOLATE") ?? "all";
-        AppLog.Info("Isolate=" + isolate);
-        if (isolate is "all" or "audio")
-            _audio.Start(request.Settings, _clock, request.Capture);
-        if (isolate is "all" or "video")
-        {
-            _pump = new FramePump(_graphics, _converter, _videoEncoder, _clock, _frameStats, request, OnSourceClosed, () => Interlocked.Increment(ref _captureWindowCount));
-            _pump.Start(window, display.MonitorHandle);
-        }
-        _pipeline = true;
-        _encodedFrames = 0;
-        _captureWindowStart = Environment.TickCount64;
-        AppLog.Info("Pipeline started. Encoder=" + _videoEncoder.Name);
+    }
+
+    void StartPump(RecordingRequest request, nint window, nint monitor)
+    {
+        _pump = new FramePump(_graphics!, _converter!, _videoEncoder!, _clock!, _frameStats!, request, OnSourceClosed, () => Interlocked.Increment(ref _captureWindowCount));
+        _pump.Start(window, monitor);
     }
 
     void StopPipeline()
@@ -657,6 +672,7 @@ public sealed partial class Recorder : IDisposable
 
     public void Dispose()
     {
+        _stallTimer.Dispose();
         try
         {
             if (_sessionEnabled)
