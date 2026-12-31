@@ -80,6 +80,23 @@ public sealed partial class Recorder
             catch (Exception ex) { AppLog.Error("The old picture objects could not be released.", ex); }
         }) { IsBackground = true, Name = "Spezi Release" }.Start();
 
+    // Tests on machines without a graphics card: pictures from memory (given the time) instead of the screen.
+    internal Func<long, byte[]>? TestPicture;
+    internal bool TestRestartFails;
+
+    void StartTestPump(RecordingRequest request, H264Encoder encoder, MediaClock clock)
+    {
+        if (TestRestartFails) throw new InvalidOperationException("Test: no graphics card.");
+        new Thread(() =>
+        {
+            for (var next = clock.Now(); ReferenceEquals(Volatile.Read(ref _videoEncoder), encoder); next += TimeSpan.TicksPerSecond / request.Settings.FrameRate)
+            {
+                encoder.SubmitNv12(TestPicture!(next), next, false);
+                Thread.Sleep((int)Math.Max(0, (next - clock.Now()) / TimeSpan.TicksPerMillisecond + 1000 / request.Settings.FrameRate));
+            }
+        }) { IsBackground = true, Name = "Spezi test pictures" }.Start();
+    }
+
     // Tests: the encoder stops answering, like the driver did.
     internal void FreezePicture() { lock (_gate) { if (_videoEncoder != null) _videoEncoder.Frozen = true; } }
 }

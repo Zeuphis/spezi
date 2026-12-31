@@ -417,6 +417,7 @@ public sealed partial class Recorder : IDisposable
 
     (nint Window, nint Monitor) OpenGraphics(RecordingRequest request)
     {
+        if (TestPicture != null) return default;
         DisplayEntry display;
         nint window = 0;
         if (request.Capture.Kind == CaptureKind.Window)
@@ -441,17 +442,18 @@ public sealed partial class Recorder : IDisposable
         _videoEncoder = new H264Encoder();
         _videoEncoder.Packet += OnVideoPacket;
         _videoEncoder.Start(
-            _graphics!.Device,
+            _graphics?.Device!,
             request.Settings.Width,
             request.Settings.Height,
             request.Settings.FrameRate,
             request.Settings.VideoBitrateKbps,
             request.Settings.AllowSoftwareEncoder,
-            _graphics.VendorId);
+            _graphics?.VendorId ?? 0);
     }
 
     void StartPump(RecordingRequest request, nint window, nint monitor)
     {
+        if (TestPicture != null) { StartTestPump(request, _videoEncoder!, _clock!); return; }
         _pump = new FramePump(_graphics!, _converter!, _videoEncoder!, _clock!, _frameStats!, request, OnSourceClosed, () => Interlocked.Increment(ref _captureWindowCount));
         _pump.Start(window, monitor);
     }
