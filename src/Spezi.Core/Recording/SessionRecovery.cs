@@ -64,7 +64,7 @@ internal static class SessionRecovery
                 var pendingRoot = Path.Combine(gameDirectory, ".spezi-pending");
                 Directory.CreateDirectory(pendingRoot);
                 pending = Path.Combine(pendingRoot, Guid.NewGuid().ToString("N") + ".mp4");
-                SegmentedSession.Remux(valid, pending);
+                SegmentedSession.Remux(valid, pending, SegmentedSession.ReadTrackNames(directory));
                 if (!IsPlayable(pending)) throw new InvalidOperationException("The recovered recording contains no playable video.");
                 if (File.Exists(output))
                 {

@@ -28,6 +28,7 @@ public partial class CapturePage : System.Windows.Controls.UserControl
         InitializeComponent();
         _controller = controller;
         RecentList.ItemsSource = _recent;
+        InitializeWideLayout();
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         _timer.Tick += (_, _) => RefreshClock();
         IsVisibleChanged += (_, _) =>
@@ -104,6 +105,7 @@ public partial class CapturePage : System.Windows.Controls.UserControl
 
         var mic = snapshot.Levels.Where(level => level.IsMicrophone).Select(level => (double)level.Peak).DefaultIfEmpty(0).Max();
         MicLevel.Value = Math.Min(1, mic);
+        ApplyLevels(snapshot);
         MicLevel.Visibility = settings.RecordMicrophone ? Visibility.Visible : Visibility.Hidden;
     }
 
@@ -210,6 +212,7 @@ public partial class CapturePage : System.Windows.Controls.UserControl
         _details = new CancellationTokenSource();
         var cancellation = _details.Token;
         var directory = _controller.Settings.OutputDirectory;
+        var count = RecentCount;
         _ = PopulateAsync();
         async Task PopulateAsync()
         {
@@ -223,8 +226,8 @@ public partial class CapturePage : System.Windows.Controls.UserControl
             return ClipLibrary.VideoFiles(directory)
                 .Select(path => { cancellation.ThrowIfCancellationRequested(); return new FileInfo(path); })
                 .OrderByDescending(file => file.LastWriteTimeUtc)
-                .Take(8)
-                .Select(file => new RecentClip(file))
+                .Take(count)
+                .Select(file => new RecentClip(file, directory))
                 .ToList();
         }, cancellation);
         }
@@ -365,8 +368,14 @@ public partial class CapturePage : System.Windows.Controls.UserControl
         string _duration = "…";
         ImageSource? _thumbnail;
 
-        public RecentClip(FileInfo file)
+        public string Game { get; }
+        public string WhenText { get; }
+
+        public RecentClip(FileInfo file, string root)
         {
+            var relative = System.IO.Path.GetRelativePath(root, file.DirectoryName!);
+            Game = relative == "." ? "General" : relative.Split(System.IO.Path.DirectorySeparatorChar)[0];
+            WhenText = file.LastWriteTime.Date == DateTime.Today ? file.LastWriteTime.ToString("HH:mm") : file.LastWriteTime.ToString("MMM d");
             Path = file.FullName;
             Name = System.IO.Path.GetFileNameWithoutExtension(file.Name);
         }

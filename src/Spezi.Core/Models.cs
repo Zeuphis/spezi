@@ -68,7 +68,9 @@ public sealed class AppSettings
     // Push to talk: the microphone is only mixed while this key (or mouse side button) is held.
     public bool PushToTalk { get; set; }
     // Adds isolated tracks (apps, voice chat, microphone) after the full mix, for editing.
-    public bool SeparateAudioTracks { get; set; }
+    public bool SeparateAudioTracks { get; set; } = true;
+    // Set once the default "on" of 1.7 was applied, so switching it off later is respected.
+    public bool SeparateTracksDefaultApplied { get; set; }
     public int PushToTalkKey { get; set; } = 0x05; // Mouse button 4 (back side button)
     public Dictionary<string, double> DeviceGains { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public bool StartWithWindows { get; set; }
@@ -77,6 +79,9 @@ public sealed class AppSettings
     // Keep toasts out of fullscreen games and apps; the message goes to the log and tray tooltip.
     public bool QuietDuringFullscreen { get; set; } = true;
     public bool CheckForUpdatesOnStartup { get; set; } = true;
+    // null = not chosen: beta builds keep getting betas, normal builds only finished versions.
+    public bool? ReceiveBetaUpdates { get; set; }
+    public bool WantsBetaUpdates(AppVersion current) => ReceiveBetaUpdates ?? current.IsPrerelease;
     public bool AutoDeleteOldClips { get; set; }
     public int DeleteClipsOlderThanDays { get; set; } = 90;
     // Optional size limit for the clip folder; the oldest non-favorite clips go to the Recycle Bin.

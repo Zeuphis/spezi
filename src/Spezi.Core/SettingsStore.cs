@@ -30,7 +30,7 @@ public static class SettingsStore
             AppLog.Error("Settings could not be loaded. Defaults are used.", ex);
         }
 
-        var created = new AppSettings();
+        var created = new AppSettings { SeparateTracksDefaultApplied = true };
         created.Clamp();
         return created;
     }
@@ -59,6 +59,7 @@ public static class SettingsStore
                     settings.ReplaySeconds = Math.Clamp(legacyMinutes, 1, 5) * 60;
             }
         }
+        if (!settings.SeparateTracksDefaultApplied) settings.SeparateAudioTracks = settings.SeparateTracksDefaultApplied = true;
         settings.ReplayHotkey ??= new HotkeyBinding(HotkeyModifiers.Control | HotkeyModifiers.Shift, 0x77);
         settings.RecordHotkey ??= new HotkeyBinding(HotkeyModifiers.Control | HotkeyModifiers.Shift, 0x78);
         settings.OutputDeviceIds ??= [];

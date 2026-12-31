@@ -17,7 +17,7 @@ public static class ClipExport
 
     // Calls onFrame with opaque BGRA pixels for frames at or after start, about `fps` frames per
     // second (frames in between are skipped). Return false from onFrame to stop early.
-    public static int ReadFrames(string path, TimeSpan start, double fps, CancellationToken cancel, Func<byte[], int, int, TimeSpan, bool> onFrame)
+    public static int ReadFrames(string path, TimeSpan start, double fps, CancellationToken cancel, Func<byte[], int, int, TimeSpan, bool> onFrame, bool fromKeyframe = false)
     {
         MfBootstrap.Ensure();
         using var attributes = MediaFactory.MFCreateAttributes(1);
@@ -70,7 +70,7 @@ public static class ClipExport
                     continue;
                 }
                 // Keep a frame when it reaches the next slot on the output grid (a quarter frame early is fine).
-                if (timestamp < start.Ticks || (step > 0 && timestamp < next - step / 4))
+                if ((!fromKeyframe && timestamp < start.Ticks) || (step > 0 && timestamp < next - step / 4))
                     continue;
                 if (step > 0)
                 {

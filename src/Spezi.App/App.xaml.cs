@@ -15,6 +15,9 @@ public partial class App : System.Windows.Application
 
     static bool _errorDialogOpen;
 
+    // Verified updater that starts after everything else has shut down.
+    internal static System.Diagnostics.ProcessStartInfo? UpdateOnExit;
+
     // Crash reports in %LocalAppData%\Spezi\logs; keeps the newest 20.
     internal static void WriteCrashLog(string title, Exception? exception)
     {
@@ -51,6 +54,9 @@ public partial class App : System.Windows.Application
         CultureInfo.CurrentUICulture = culture;
         FrameworkElement.LanguageProperty.OverrideMetadata(typeof(FrameworkElement),
             new FrameworkPropertyMetadata(XmlLanguage.GetLanguage("en-US")));
+        // WPF keeps tooltips open for int.MaxValue ms by default. Together with a timer that is just due, its
+        // comparison overflows and every timer of the window stops while the tooltip is shown.
+        System.Windows.Controls.ToolTipService.ShowDurationProperty.OverrideMetadata(typeof(FrameworkElement), new FrameworkPropertyMetadata(30_000));
         base.OnStartup(e);
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
@@ -137,6 +143,23 @@ public partial class App : System.Windows.Application
             Shutdown(SelfTest.RunUiScreenshots(e.Args[1]));
             return;
         }
+        if (e.Args.Length >= 2 && e.Args[0].Equals("--wide-layout-test", StringComparison.OrdinalIgnoreCase))
+        {
+            Shutdown(SelfTest.RunWideLayout(e.Args[1]));
+            return;
+        }
+        if (e.Args.Length >= 2 && e.Args[0].Equals("--stall-test", StringComparison.OrdinalIgnoreCase))
+        {
+            var folder = e.Args[1];
+            Shutdown(Task.Run(() => SelfTest.RunStall(folder)).GetAwaiter().GetResult());
+            return;
+        }
+        if (e.Args.Length >= 2 && e.Args[0].Equals("--trim-test", StringComparison.OrdinalIgnoreCase))
+        {
+            Shutdown(SelfTest.RunTrim(e.Args[1]));
+            return;
+        }
+
         if (e.Args.Length >= 2 && e.Args[0].Equals("--gallery-design-test", StringComparison.OrdinalIgnoreCase))
         {
             Shutdown(SelfTest.RunGalleryDesign(e.Args[1]));
@@ -150,6 +173,14 @@ public partial class App : System.Windows.Application
         }
 
 #endif
+        if (e.Args.Length == 2 && e.Args[0] == TrimRunner.Argument)
+        {
+            // Child process of the Trim tab: saves one clip and exits, no window, no mutex.
+            var file = e.Args[1];
+            Shutdown(Task.Run(() => TrimRunner.RunExport(file)).GetAwaiter().GetResult());
+            return;
+        }
+
         if (e.Args.Length == 1 && e.Args[0] == AppController.DetectEncodersArgument)
         {
             // Child process of AppController.Encoders(): print and exit, no window, no mutex.
@@ -196,6 +227,13 @@ public partial class App : System.Windows.Application
         _controller.StartAutoReplay();
         ClipCleanup.RunIfDue(_controller.Settings, force: true);
         ClipCleanup.EnforceSizeLimit(_controller.Settings);
+        var library = _controller.Settings.OutputDirectory;
+        _ = Task.Run(() =>
+        {
+            // Only this instance may be saving, and it has just started: anything found is left over from a crash.
+            if (Spezi.Core.Trim.TrimFiles.CleanUp(library) is > 0 and var count) Spezi.Core.AppLog.Info($"Removed {count} unfinished trim files.");
+            Spezi.Core.Trim.TrimDrafts.CleanUp();
+        });
         _window.CheckForUpdatesOnStartup();
     }
 
@@ -206,6 +244,12 @@ public partial class App : System.Windows.Application
         _showWait?.Unregister(null);
         _showEvent?.Dispose();
         _mutex?.Dispose();
+        // Started last: the updater refuses to run while Spezi still holds its single-instance lock.
+        if (UpdateOnExit != null)
+        {
+            try { System.Diagnostics.Process.Start(UpdateOnExit); }
+            catch (Exception ex) { Spezi.Core.AppLog.Error("The update could not be started.", ex); }
+        }
         base.OnExit(e);
     }
 }

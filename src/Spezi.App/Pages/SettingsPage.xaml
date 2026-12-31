@@ -100,9 +100,14 @@
       </Setter>
     </Style>
   </UserControl.Resources>
-  <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-    <StackPanel Margin="18,20,18,20" MaxWidth="760">
-      <Grid Margin="0,0,0,20">
+  <Grid>
+  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+  <Border x:Name="SectionNav" Width="236" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0" Padding="12,18" Visibility="Collapsed">
+    <StackPanel x:Name="SectionList"/>
+  </Border>
+  <ScrollViewer x:Name="SettingsScroll" Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel x:Name="SettingsStack" Margin="18,20,18,20" MaxWidth="760">
+      <Grid x:Name="SettingsHeader" Margin="0,0,0,20">
         <StackPanel>
           <TextBlock Text="Settings" FontSize="26" FontWeight="SemiBold"/>
           <TextBlock Text="Your setup. Your game. Your clips." Foreground="{StaticResource Muted}" FontSize="12" Margin="0,5,0,0"/>
@@ -245,7 +250,9 @@
           <Border Height="1" Background="{StaticResource Line}" Margin="0,9"/>
           <CheckBox x:Name="AutoBox" Style="{StaticResource SettingSwitch}" Checked="AutoChanged" Unchecked="AutoChanged"><StackPanel><TextBlock Text="Start replay automatically" FontSize="12"/><TextBlock Text="Starts replay as soon as Spezi launches, with or without a game, and keeps it running until you turn it off." Foreground="{StaticResource Muted}" FontSize="10.5" TextWrapping="Wrap" Margin="0,3,0,0"/></StackPanel></CheckBox>
           <Border Height="1" Background="{StaticResource Line}" Margin="0,9"/>
-          <CheckBox x:Name="UpdateCheckBox" Style="{StaticResource SettingSwitch}" IsChecked="{Binding CheckForUpdatesOnStartup}" AutomationProperties.Name="Check for updates on startup"><StackPanel><TextBlock Text="Check for updates on startup" FontSize="12"/><TextBlock Text="Looks for a new Spezi release on GitHub once per start." Foreground="{StaticResource Muted}" FontSize="10.5" TextWrapping="Wrap" Margin="0,3,0,0"/></StackPanel></CheckBox>
+          <CheckBox x:Name="UpdateCheckBox" Style="{StaticResource SettingSwitch}" IsChecked="{Binding CheckForUpdatesOnStartup}" AutomationProperties.Name="Check for updates automatically"><StackPanel><TextBlock Text="Check for updates automatically" FontSize="12"/><TextBlock Text="Looks for a new Spezi version on GitHub at startup and twice a day. Nothing is installed without your click." Foreground="{StaticResource Muted}" FontSize="10.5" TextWrapping="Wrap" Margin="0,3,0,0"/></StackPanel></CheckBox>
+          <Border Height="1" Background="{StaticResource Line}" Margin="0,9"/>
+          <CheckBox x:Name="BetaBox" Style="{StaticResource SettingSwitch}" Checked="BetaChanged" Unchecked="BetaChanged" AutomationProperties.Name="Get beta versions"><StackPanel><TextBlock Text="Get beta versions" FontSize="12"/><TextBlock Text="Offers new features early. Betas can have bugs. Turn this off to wait for the next finished version." Foreground="{StaticResource Muted}" FontSize="10.5" TextWrapping="Wrap" Margin="0,3,0,0"/></StackPanel></CheckBox>
           <Border Height="1" Background="{StaticResource Line}" Margin="0,9"/>
           <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -276,4 +283,5 @@
       </StackPanel>
     </StackPanel>
   </ScrollViewer>
+  </Grid>
 </UserControl>

@@ -98,9 +98,10 @@
       <RowDefinition Height="*"/>
       <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="18,14,18,8">
-      <StackPanel MaxWidth="760">
+    <ScrollViewer x:Name="CaptureScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="18,14,18,8">
+      <StackPanel x:Name="PageStack" MaxWidth="760">
         <!-- Hero: the whole card is the replay power button -->
+        <Grid>
         <ToggleButton x:Name="ReplayToggle" Cursor="Hand" FocusVisualStyle="{StaticResource FocusVisual}"
                       AutomationProperties.Name="Replay" Checked="ReplayToggled" Unchecked="ReplayToggled">
           <ToggleButton.Template>
@@ -129,7 +130,7 @@
             </Border.Background>
             <Grid>
               <Border x:Name="HeroTint" CornerRadius="21" Background="{DynamicResource AccentSoft}" Opacity="0"/>
-              <StackPanel VerticalAlignment="Center" Margin="16,22">
+              <StackPanel x:Name="HeroContent" VerticalAlignment="Center" Margin="16,22">
                 <Grid Width="116" Height="116" HorizontalAlignment="Center">
                   <Ellipse x:Name="StatusPulse" Fill="{DynamicResource Accent}" Opacity="0" RenderTransformOrigin="0.5,0.5">
                     <Ellipse.RenderTransform><ScaleTransform x:Name="PulseScale" ScaleX="0.8" ScaleY="0.8"/></Ellipse.RenderTransform>
@@ -138,22 +139,34 @@
                   <Path x:Name="PowerIcon" Data="M12,2.5 V11.5 M6.7,5.8 A8,8 0 1 0 17.3,5.8" Stroke="{StaticResource Muted}" StrokeThickness="2.2"
                         StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="42" Height="42" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Grid>
+                <StackPanel x:Name="HeroLabels">
                 <TextBlock x:Name="StatusText" Text="Replay off" FontSize="24" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,16,0,0"/>
                 <TextBlock x:Name="StatusSub" Text="Press to keep your last moments" Foreground="{StaticResource Muted}" FontSize="12.5" Margin="0,6,0,0" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center"/>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,12,0,0">
+                <StackPanel x:Name="HeroChips" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,12,0,0">
                   <Border Style="{StaticResource Chip}"><TextBlock x:Name="BufferChipText" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Ink}"/></Border>
                   <Border Style="{StaticResource Chip}" Margin="0"><TextBlock x:Name="QualityChipText" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Ink}"/></Border>
+                </StackPanel>
                 </StackPanel>
               </StackPanel>
             </Grid>
           </Border>
           </Grid>
         </ToggleButton>
+        <!-- Wide layout: audio and the main buttons on the right side of the banner -->
+        <Grid HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,26,0">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <StackPanel x:Name="HeroAudio" Width="280" Margin="0,0,30,0" VerticalAlignment="Center" Visibility="Collapsed">
+            <StackPanel x:Name="LevelRows" Margin="0,8,0,0" Visibility="Collapsed"/>
+          </StackPanel>
+          <Grid x:Name="HeroSide" Grid.Column="1" Visibility="Collapsed"/>
+        </Grid>
+        </Grid>
 
         <!-- Actions -->
-        <Grid Margin="0,14,0,0">
+        <Grid x:Name="ActionHost" Margin="0,14,0,0">
+        <Grid x:Name="ActionGrid">
           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-          <Border CornerRadius="12" Background="#22262C" IsHitTestVisible="False">
+          <Border x:Name="ClipGlowPlate" CornerRadius="12" Background="#22262C" IsHitTestVisible="False">
             <Border.Effect><DropShadowEffect x:Name="ClipGlow" BlurRadius="18" ShadowDepth="0" Opacity="0" Color="#AC8BFA"/></Border.Effect>
           </Border>
           <Button x:Name="ClipButton" Style="{StaticResource HeroClipButton}" Click="SaveClip" AutomationProperties.Name="Save clip">
@@ -185,6 +198,8 @@
           </Button>
         </Grid>
 
+        </Grid>
+
         <!-- Hotkey conflict -->
         <Grid x:Name="HotkeyWarning" Margin="2,10,2,0" Visibility="Collapsed">
           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -206,12 +221,14 @@
         </Grid>
 
         <!-- Audio -->
-        <Grid Margin="0,12,0,0">
+        <Grid x:Name="AudioHost" Margin="0,12,0,0">
+        <Grid x:Name="AudioRow">
           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <CheckBox x:Name="SystemBox" Style="{StaticResource AudioChip}" Tag="&#xE767;" Content="App audio" Margin="0,0,8,0" Checked="SystemToggled" Unchecked="SystemToggled" AutomationProperties.Name="App / system audio"/>
           <CheckBox x:Name="MicBox" Grid.Column="1" Style="{StaticResource AudioChip}" Tag="&#xE720;" Content="Mic" Checked="MicToggled" Unchecked="MicToggled" AutomationProperties.Name="Microphone"/>
           <ProgressBar x:Name="MicLevel" Grid.Column="2" Width="44" Height="4" Maximum="1" Margin="10,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" Foreground="{DynamicResource Accent}" Background="{StaticResource Field}" BorderThickness="0" ToolTip="Microphone level (while replay or recording is active)"/>
           <Button Grid.Column="3" Content="Sources  &gt;" Style="{StaticResource LinkButton}" VerticalAlignment="Center" Click="OpenSettingsClick"/>
+        </Grid>
         </Grid>
         <TextBlock x:Name="AudioHint" Text="Game audio and voice chat are included." Style="{StaticResource MutedText}" Margin="2,6,0,0" Visibility="Collapsed"/>
 
@@ -228,9 +245,10 @@
           </StackPanel>
         </Border>
         <ItemsControl x:Name="RecentList" Margin="0,0,-8,0">
-          <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="4"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{Binding RecentColumns, RelativeSource={RelativeSource AncestorType=UserControl}}"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate>
+              <StackPanel>
               <Button Click="PlayRecent" Cursor="Hand" Margin="0,0,8,8" ToolTip="{Binding Name}" AutomationProperties.Name="{Binding Name}" FocusVisualStyle="{StaticResource FocusVisual}">
                 <Button.Template>
                   <ControlTemplate TargetType="Button">
@@ -252,6 +270,15 @@
                   </Grid>
                 </Viewbox>
               </Button>
+              <Grid x:Name="Caption" Margin="2,-2,10,12" Visibility="Collapsed">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Game}" FontSize="12.5" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Grid.Column="1" Text="{Binding WhenText}" FontSize="11.5" Foreground="{StaticResource Muted}" TextWrapping="NoWrap" Margin="8,0,0,0" VerticalAlignment="Center"/>
+              </Grid>
+              </StackPanel>
+              <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsWide, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True"><Setter TargetName="Caption" Property="Visibility" Value="Visible"/></DataTrigger>
+              </DataTemplate.Triggers>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
@@ -259,7 +286,7 @@
     </ScrollViewer>
 
     <Border Grid.Row="1" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="14,8">
-      <Grid MaxWidth="932">
+      <Grid x:Name="FooterGrid" MaxWidth="932">
         <Button x:Name="FolderButton" HorizontalAlignment="Left" Click="OpenFolder" ToolTip="Open folder" AutomationProperties.Name="Open save location"
                 Cursor="Hand" FocusVisualStyle="{StaticResource FocusVisual}">
           <Button.Template>

@@ -1,0 +1,32 @@
+name: UI
+on:
+  pull_request:
+    paths: ['src/Spezi.App/**', 'src/Spezi.Core/**', '.github/workflows/ui.yml']
+  workflow_dispatch:
+jobs:
+  layout:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - name: Check the compact and the wide layout
+        shell: pwsh
+        run: |
+          dotnet build src/Spezi.App/Spezi.App.csproj -c Release -p:SpeziSelfTests=true -o out
+          if ($LASTEXITCODE) { exit 1 }
+          $failed = $false
+          foreach ($test in 'wide-layout-test', 'trim-test', 'stall-test') {
+            $p = Start-Process out/Spezi.exe -ArgumentList "--$test","shots/$test" -PassThru
+            if (!$p.WaitForExit(240000)) { $p.Kill(); $failed = $true; "FAIL $test did not finish" }
+            if (Test-Path "shots/$test/result.txt") { Get-Content "shots/$test/result.txt" }
+            if ($p.ExitCode) { $failed = $true; Get-ChildItem "$env:LOCALAPPDATA/Spezi/logs" -Filter *.log | Get-Content -Tail 60 | Where-Object { $_ -match 'ERROR' -and $_ -notmatch 'Clip \d\d|ncoder' } }
+          }
+          if ($failed) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: shots/**/*.png

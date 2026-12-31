@@ -19,6 +19,7 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
     {
         InitializeComponent();
         MakeSectionsCollapsible();
+        InitializeWideLayout();
         SettingsScroll.PreviewMouseWheel += ChainWheel;
         _controller = controller;
         VersionText.Text = "Spezi v" + AppVersionText();
@@ -124,6 +125,27 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
                 host.BeginAnimation(HeightProperty, animation);
             }
             _sectionToggles.Add(Toggle);
+            _sections.Add(new Section
+            {
+                Title = title, Glyph = FindGlyph(header) ?? "\uE713", Card = card, Hit = hit, Chevron = chevron, Panel = panel, Host = host, Body = body,
+                Expanded = () => expanded,
+                SetExpanded = open =>
+                {
+                    // Without animation: used when the layout changes or the wide menu switches sections.
+                    host.BeginAnimation(HeightProperty, null);
+                    host.Height = double.NaN;
+                    if (open != expanded)
+                    {
+                        expanded = open;
+                        if (ReferenceEquals(body, _audioBody ??= FindAudioBody(body))) { _audioExpanded = open; if (open) BuildApplications(); UpdateLevels(); }
+                        System.Windows.Automation.AutomationProperties.SetName(hit, title + (expanded ? " (expanded)" : " (collapsed)"));
+                        chevron.Text = expanded ? "\uE70E" : "\uE70D";
+                        var corner = Math.Max(0, card.CornerRadius.TopLeft - 1);
+                        hit.CornerRadius = expanded ? new CornerRadius(corner, corner, 0, 0) : new CornerRadius(corner);
+                    }
+                    host.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+                }
+            });
             hit.MouseLeftButtonUp += (_, e) => { if (e.OriginalSource is DependencyObject d && IsInsideButton(d, hit)) return; Toggle(); e.Handled = true; };
             hit.KeyDown += (_, e) => { if (e.Key is System.Windows.Input.Key.Enter or System.Windows.Input.Key.Space) { Toggle(); e.Handled = true; } };
         }
@@ -159,6 +181,18 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
         for (var d = source; d != null && d != stop; d = VisualTreeHelper.GetParent(d))
             if (d is System.Windows.Controls.Primitives.ButtonBase) return true;
         return false;
+    }
+
+    // The audio section moves its children between columns, so it is remembered once.
+    StackPanel? _audioBody;
+    StackPanel? FindAudioBody(StackPanel body) => body.IsAncestorOf(ApplicationAudioPanel) ? body : null;
+
+    static string? FindGlyph(DependencyObject root)
+    {
+        if (root is TextBlock { Text.Length: 1 } t && t.Text[0] >= '\uE000') return t.Text;
+        foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
+            if (FindGlyph(child) is string found) return found;
+        return null;
     }
 
     static string? FindTitle(DependencyObject root)
@@ -199,7 +233,8 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
         PushToTalkKeyBox.Text = HotkeyText.FormatKey(settings.PushToTalkKey);
         PushToTalkKeyBox.IsEnabled = settings.RecordMicrophone && settings.PushToTalk;
         SeparateTracksBox.IsChecked = settings.SeparateAudioTracks;
-        SeparateTracksText.Text = "For editing: track 1 is always the full mix, then apps or system audio, voice chat and microphone on their own tracks. The last track repeats the mix for Windows players. "
+        BetaBox.IsChecked = settings.WantsBetaUpdates(AppVersion.Current);
+        SeparateTracksText.Text = "For editing, also in the Trim tab: track 1 is always the full mix, then apps or system audio, voice chat and microphone on their own tracks. The last track repeats the mix for Windows players. "
             + "Voice chat is separate only with \u201CSelected apps only\u201D. Applies the next time replay or recording starts.";
         ReplayDuration.Seconds = settings.ReplaySeconds;
         ReplayMemoryText.Text = AppSettings.ReplayMemoryText(settings.ReplaySeconds, settings.VideoBitrateKbps);
@@ -554,10 +589,18 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
         _controller.Save();  // applied live to a running mixer
     }
 
+    void BetaChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _controller.Settings.ReceiveBetaUpdates = BetaBox.IsChecked == true;
+        _controller.Save();
+    }
+
     void SeparateTracksChanged(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
         _controller.Settings.SeparateAudioTracks = SeparateTracksBox.IsChecked == true;
+        _controller.Settings.SeparateTracksDefaultApplied = true;
         _controller.Save();
     }
 
@@ -615,12 +658,12 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
         try
         {
             using var http = UpdateChecker.CreateClient();
-            var (ok, update) = await UpdateChecker.CheckDetailedAsync(http, UpdateChecker.CurrentVersion);
+            var (ok, update) = await UpdateChecker.CheckDetailedAsync(http, AppVersion.Current, _controller.Settings.WantsBetaUpdates(AppVersion.Current));
             if (!ok) { /* keep "Couldn't check" */ }
             else if (update == null) status = "You're up to date";
             else
             {
-                status = $"{update.Version.ToString(3)} available";
+                status = $"{update.Release.DisplayName} available";
                 (Window.GetWindow(this) as MainWindow)?.ShowUpdateBanner(update);
             }
         }

@@ -11,7 +11,7 @@ namespace Spezi.Core;
 // MP4 writing helpers for saved replay clips (split out of Recorder.cs, unchanged).
 public sealed partial class Recorder
 {
-    internal static void WritePackets(string path, IMFMediaType videoType, IMFMediaType? audioType, EncodedPacket[] video, EncodedPacket[] audio)
+    internal static void WritePackets(string path, IMFMediaType videoType, IMFMediaType? audioType, EncodedPacket[] video, EncodedPacket[] audio, IReadOnlyList<string>? trackNames = null)
     {
         using var attributes = SegmentedSession.CreateWriterAttributes();
         var writer = MediaFactory.MFCreateSinkWriterFromURL(path, null!, attributes);
@@ -59,7 +59,7 @@ public sealed partial class Recorder
         {
             writer.Dispose();
         }
-        if (audio.Any(p => p.Track > 0)) Mp4AudioTracks.PublishMix(path);
+        if (audio.Any(p => p.Track > 0)) Mp4AudioTracks.PublishMix(path, trackNames);
     }
 
     // One log line per saved clip. "dropped" counts missing frame slots between

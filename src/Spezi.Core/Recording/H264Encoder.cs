@@ -139,6 +139,21 @@ internal sealed class H264Encoder : IDisposable
         return true;
     }
 
+    // For an encoder that no longer answers. Driver objects are only released once the worker has left them;
+    // otherwise they are given up, because releasing them under a running call can crash the process.
+    public bool Abandon()
+    {
+        _running = false;
+        _draining = false;
+        _signal.Set();
+        if (_thread != null && !_thread.Join(TimeSpan.FromSeconds(5))) return false;
+        Cleanup();
+        return true;
+    }
+
+    // Tests: behaves like a driver that stops answering.
+    internal volatile bool Frozen;
+
     public void DrainAndStop()
     {
         if (!_running)
@@ -269,6 +284,7 @@ internal sealed class H264Encoder : IDisposable
         var endSent = false;
         while (_running || _draining)
         {
+            if (Frozen) { _signal.WaitOne(10); continue; }
             while (credits > 0 && TryDequeue(out var frame))
             {
                 Submit(frame);
@@ -316,6 +332,7 @@ internal sealed class H264Encoder : IDisposable
     {
         while (_running || _draining)
         {
+            if (Frozen) { _signal.WaitOne(10); continue; }
             if (!TryDequeue(out var frame))
             {
                 if (_draining)

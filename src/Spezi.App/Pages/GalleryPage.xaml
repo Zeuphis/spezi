@@ -55,6 +55,7 @@
     </Style>
     <ContextMenu x:Key="ClipMenu" x:Shared="False" DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}" Placement="Bottom">
       <MenuItem Header="Open in default player" Click="Play"/>
+      <MenuItem Header="Trim" Click="Trim"/>
       <MenuItem Header="Rename" InputGestureText="F2" Click="Rename"/>
       <MenuItem Header="Edit note" Click="EditNote"/>
       <MenuItem Header="Open folder" Click="OpenItem"/>
@@ -88,12 +89,49 @@
       </Setter>
     </Style>
   </UserControl.Resources>
-  <Grid Margin="18,20,18,12" MaxWidth="620">
+  <Grid>
+  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+  <Border x:Name="FolderSide" Width="224" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0" Padding="12,16" Visibility="Collapsed">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel x:Name="FolderList"/></ScrollViewer>
+  </Border>
+  <Border x:Name="DetailSide" Grid.Column="2" Width="320" BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0" Visibility="Collapsed">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel x:Name="DetailContent" Margin="20,22" Visibility="Collapsed">
+        <Button Style="{StaticResource PreviewButton}" Click="PlayDetail" ToolTip="Open in default player" AutomationProperties.Name="Play clip" ContextMenu="{StaticResource ClipMenu}">
+          <Viewbox Stretch="Uniform"><Grid Width="320" Height="180" Background="#181C21"><Grid.Clip><RectangleGeometry Rect="0,0,320,180" RadiusX="11" RadiusY="11"/></Grid.Clip><Image x:Name="DetailImage" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Grid></Viewbox>
+        </Button>
+        <UniformGrid Rows="1" Margin="-6,8,-6,0">
+          <Button Style="{StaticResource PlainIcon}" Content="&#xE768;" Click="PlayDetail" ToolTip="Play" AutomationProperties.Name="Play"/>
+          <Button Style="{StaticResource PlainIcon}" Content="&#xE8C6;" Click="Trim" ToolTip="Trim" AutomationProperties.Name="Trim this clip"/>
+          <Button Style="{StaticResource PlainIcon}" Click="ToggleFavorite" ToolTip="Favorite" AutomationProperties.Name="Favorite this clip">
+            <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="16"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Text" Value="&#xE734;"/><Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/><Style.Triggers><DataTrigger Binding="{Binding IsFavorite}" Value="True"><Setter Property="Text" Value="&#xE735;"/><Setter Property="Foreground" Value="{DynamicResource Accent}"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+          </Button>
+          <Button Style="{StaticResource PlainIcon}" Content="&#xE72D;" Click="ShowClipMenu" ToolTip="Export and more" AutomationProperties.Name="Export and more" ContextMenu="{StaticResource ClipMenu}"/>
+          <Button Style="{StaticResource PlainIcon}" Content="&#xE838;" Click="OpenItem" ToolTip="Show in folder" AutomationProperties.Name="Show this clip in folder"/>
+          <Button Style="{StaticResource PlainIcon}" Content="&#xE74D;" Foreground="{StaticResource Warn}" Click="Delete" ToolTip="Delete" AutomationProperties.Name="Delete this clip"/>
+        </UniformGrid>
+        <TextBlock Text="{Binding Game}" FontSize="20" FontWeight="SemiBold" Margin="0,14,0,0"/>
+        <TextBlock Text="{Binding When}" Foreground="{StaticResource Muted}" FontSize="12.5" Margin="0,4,0,0"/>
+        <Grid Margin="0,20,0,0">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="88"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <Grid.RowDefinitions><RowDefinition Height="28"/><RowDefinition Height="28"/><RowDefinition Height="28"/><RowDefinition Height="28"/></Grid.RowDefinitions>
+          <TextBlock Text="Length" Foreground="{StaticResource Muted}" FontSize="12.5"/><TextBlock x:Name="DetailLength" Grid.Column="1" FontSize="12.5"/>
+          <TextBlock Text="Size" Grid.Row="1" Foreground="{StaticResource Muted}" FontSize="12.5"/><TextBlock Text="{Binding SizeText}" Grid.Row="1" Grid.Column="1" FontSize="12.5"/>
+          <TextBlock Text="Quality" Grid.Row="2" Foreground="{StaticResource Muted}" FontSize="12.5"/><TextBlock x:Name="DetailQuality" Grid.Row="2" Grid.Column="1" FontSize="12.5"/>
+          <TextBlock Text="Audio" Grid.Row="3" Foreground="{StaticResource Muted}" FontSize="12.5"/><TextBlock x:Name="DetailAudio" Grid.Row="3" Grid.Column="1" FontSize="12.5"/>
+        </Grid>
+        <Button Style="{StaticResource PreviewButton}" Click="EditNote" Margin="0,16,0,0" ToolTip="Edit note" AutomationProperties.Name="Edit note of this clip">
+          <Grid Background="Transparent"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="&#xE70F;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="{StaticResource Muted}" Margin="0,2,10,0"/><TextBlock Grid.Column="1" Text="{Binding NoteText}" FontSize="12.5"/></Grid>
+        </Button>
+      </StackPanel>
+    </ScrollViewer>
+  </Border>
+  <Grid x:Name="GalleryMain" Grid.Column="1" Margin="18,20,18,12" MaxWidth="620">
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
     <StackPanel Margin="0,0,0,16">
       <Grid Margin="0,0,0,16">
         <StackPanel>
-          <TextBlock Text="Gallery" FontSize="26" FontWeight="SemiBold"/>
+          <TextBlock x:Name="GalleryTitle" Text="Gallery" FontSize="26" FontWeight="SemiBold"/>
           <TextBlock x:Name="LibraryText" Text="Your saved moments." Foreground="{StaticResource Muted}" FontSize="11" Margin="0,4,40,0"/>
           <TextBlock x:Name="ExportText" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,2,40,0" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
         </StackPanel>
@@ -126,9 +164,10 @@
         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <TextBlock x:Name="SelectionText" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
         <StackPanel Grid.Column="1" Orientation="Horizontal">
-          <Button Style="{StaticResource GalleryButton}" Width="Auto" Click="FavoriteSelected" AutomationProperties.Name="Favorite selected clips"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE734;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/><TextBlock x:Name="SelectionFavoriteText" Text="Favorite" FontSize="11.5" Margin="6,0,0,0" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/></StackPanel></Button>
-          <Button Style="{StaticResource GalleryButton}" Width="Auto" Margin="8,0,0,0" Click="OpenSelectedFolders" AutomationProperties.Name="Open folder of selected clips"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE838;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/><TextBlock Text="Open folder" FontSize="11.5" Margin="6,0,0,0" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/></StackPanel></Button>
-          <Button Style="{StaticResource GalleryButton}" Width="Auto" Margin="8,0,0,0" Click="DeleteSelected" AutomationProperties.Name="Delete selected clips"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Foreground="{StaticResource Warn}"/><TextBlock Text="Delete" FontSize="11.5" Margin="6,0,0,0" Foreground="{StaticResource Warn}"/></StackPanel></Button>
+          <Button Style="{StaticResource GalleryButton}" Click="TrimSelected" ToolTip="Trim" AutomationProperties.Name="Trim selected clips"><TextBlock Text="&#xE8C6;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/></Button>
+          <Button x:Name="SelectionFavoriteButton" Style="{StaticResource GalleryButton}" Margin="8,0,0,0" Click="FavoriteSelected" ToolTip="Favorite" AutomationProperties.Name="Favorite selected clips"><TextBlock Text="&#xE734;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/></Button>
+          <Button Style="{StaticResource GalleryButton}" Margin="8,0,0,0" Click="OpenSelectedFolders" ToolTip="Open folder" AutomationProperties.Name="Open folder of selected clips"><TextBlock Text="&#xE838;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/></Button>
+          <Button Style="{StaticResource GalleryButton}" Margin="8,0,0,0" Click="DeleteSelected" ToolTip="Delete" AutomationProperties.Name="Delete selected clips"><TextBlock Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="{StaticResource Warn}"/></Button>
           <Button Style="{StaticResource GalleryButton}" Margin="8,0,0,0" Background="Transparent" BorderThickness="0" Click="ClearSelection" ToolTip="Clear selection (Esc)" AutomationProperties.Name="Clear selection"><TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/></Button>
         </StackPanel>
       </Grid>
@@ -193,7 +232,7 @@
 
           <!-- Clip grid (one page) -->
           <ItemsControl x:Name="Clips" Margin="0,0,-8,0">
-            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{Binding ClipColumns, RelativeSource={RelativeSource AncestorType=UserControl}}"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
               <DataTemplate>
                 <StackPanel x:Name="ClipCard" Margin="0,0,8,12" Loaded="RowVisible" Unloaded="RowHidden" DataContextChanged="RowContextChanged" IsVisibleChanged="RowVisibilityChanged">
@@ -226,6 +265,7 @@
                   <DataTrigger Binding="{Binding IsFavorite}" Value="True"><Setter TargetName="StarButton" Property="Opacity" Value="1"/></DataTrigger>
                   <Trigger SourceName="PlayButton" Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
                   <Trigger SourceName="PlayButton" Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+                  <DataTrigger Binding="{Binding IsCurrent}" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Accent}"/><Setter TargetName="Frame" Property="BorderThickness" Value="2"/></DataTrigger>
                   <DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Accent}"/><Setter TargetName="Frame" Property="BorderThickness" Value="2"/><Setter TargetName="SelectCheck" Property="Visibility" Value="Visible"/></DataTrigger>
                 </DataTemplate.Triggers>
               </DataTemplate>
@@ -238,5 +278,6 @@
         </StackPanel>
       </ScrollViewer>
     </Grid>
+  </Grid>
   </Grid>
 </UserControl>

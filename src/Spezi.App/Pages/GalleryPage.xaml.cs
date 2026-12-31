@@ -20,7 +20,6 @@ public partial class GalleryPage : System.Windows.Controls.UserControl
     int _generation;
     readonly System.Windows.Threading.DispatcherTimer _searchDelay = new() { Interval = TimeSpan.FromMilliseconds(200) };
     CancellationTokenSource? _scan;
-    const int PageSize = 12;
     List<ClipRow> _all = [];
     List<ClipRow> _filtered = [];
     string? _gameFilter;
@@ -42,6 +41,7 @@ public partial class GalleryPage : System.Windows.Controls.UserControl
         InitializeComponent();
         _controller = controller;
         Clips.ItemsSource = _rows;
+        InitializeWideLayout();
         Directory.CreateDirectory(ClipCache.Directory);
         _searchDelay.Tick += (_, _) => { _searchDelay.Stop(); RefreshList(); };
         _liveDelay.Tick += (_, _) => { _liveDelay.Stop(); RefreshList(keepPage: true); };
@@ -183,17 +183,21 @@ public partial class GalleryPage : System.Windows.Controls.UserControl
     void BuildChips()
     {
         GameChips.Children.Clear();
+        var entries = new List<(string Label, string? Filter, int Count)>();
         var groups = _all.GroupBy(row => row.Game, StringComparer.OrdinalIgnoreCase)
             .Select(group => (Game: group.First().Game, Count: group.Count()))
             .OrderByDescending(group => group.Count).ThenBy(group => group.Game, StringComparer.OrdinalIgnoreCase).ToList();
-        GameChips.Visibility = _all.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        if (_all.Count == 0) return;
+        GameChips.Visibility = _all.Count == 0 || _wide ? Visibility.Collapsed : Visibility.Visible;
+        if (_all.Count == 0) { BuildFolders(entries); return; }
         AddChip("All", null, _all.Count);
         var favorites = _all.Count(row => row.IsFavorite);
         if (favorites > 0 || _gameFilter == FavoritesFilter) AddChip("\u2605 Favorites", FavoritesFilter, favorites);
         foreach (var (game, count) in groups) AddChip(game, game, count);
+        BuildFolders(entries);
         void AddChip(string label, string? game, int count)
         {
+            entries.Add((game == FavoritesFilter ? "Favorites" : game == null ? "All clips" : label, game, count));
+            if (_wide) return;
             var text = new TextBlock { FontSize = 11.5 };
             text.Inlines.Add(new System.Windows.Documents.Run(label) { FontWeight = FontWeights.SemiBold });
             text.Inlines.Add(new System.Windows.Documents.Run("  " + count) { FontWeight = FontWeights.Normal });
@@ -219,7 +223,8 @@ public partial class GalleryPage : System.Windows.Controls.UserControl
             : _gameFilter == FavoritesFilter ? _all.Where(row => row.IsFavorite).ToList()
             : _all.Where(row => row.Game.Equals(_gameFilter, StringComparison.OrdinalIgnoreCase)).ToList();
         SyncSelection();
-        var hasHero = _gameFilter == null && _query.Length == 0 && _newestFirst && _filtered.Count > 0;
+        SyncDetails();
+        var hasHero = !_wide && _gameFilter == null && _query.Length == 0 && _newestFirst && _filtered.Count > 0;
         var rest = hasHero ? _filtered.Skip(1).ToList() : _filtered;
         var pages = Math.Max(1, (rest.Count + PageSize - 1) / PageSize);
         _page = Math.Clamp(_page, 1, pages);
@@ -322,7 +327,7 @@ public partial class GalleryPage : System.Windows.Controls.UserControl
     // Hero shows ~620 DIP wide (source is 320 px anyway); grid tiles ~200 DIP.
     int DecodeWidth(ClipRow row)
     {
-        var dip = ReferenceEquals(Hero.DataContext, row) ? 640 : 200;
+        var dip = ReferenceEquals(Hero.DataContext, row) ? 640 : _wide ? 300 : 200;
         return (int)Math.Ceiling(dip * VisualTreeHelper.GetDpi(this).DpiScaleX);
     }
 
@@ -383,7 +388,22 @@ public partial class GalleryPage : System.Windows.Controls.UserControl
         var modifiers = Keyboard.Modifiers;
         if ((modifiers & ModifierKeys.Shift) != 0 && _anchor != null) { SelectRange(row); return; }
         if ((modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) != 0) { ToggleSelection(row); return; }
+        if (HandleWideClick(row)) return;
         VideoLauncher.Open(row.Path, Window.GetWindow(this));
+    }
+
+    internal event Action<IReadOnlyList<string>>? TrimRequested;
+
+    void Trim(object sender, RoutedEventArgs e) { if (RowOf(sender) is { Path.Length: > 0 } row) TrimRequested?.Invoke([row.Path]); }
+    void TrimSelected(object sender, RoutedEventArgs e)
+    {
+        var paths = SelectedRows().Select(row => row.Path).ToList();
+        if (paths.Count > 0) TrimRequested?.Invoke(paths);
+    }
+
+    void PlayDetail(object sender, RoutedEventArgs e)
+    {
+        if (RowOf(sender) is { Path.Length: > 0 } row) VideoLauncher.Open(row.Path, Window.GetWindow(this));
     }
 
     void ToggleSelection(ClipRow row)
@@ -423,7 +443,7 @@ public partial class GalleryPage : System.Windows.Controls.UserControl
         SelectionBar.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
         SelectionText.Text = count == 1 ? "1 clip selected" : $"{count} clips selected";
         var allFavorite = count > 0 && SelectedRows().All(r => r.IsFavorite);
-        SelectionFavoriteText.Text = allFavorite ? "Unfavorite" : "Favorite";
+        SelectionFavoriteButton.ToolTip = allFavorite ? "Unfavorite" : "Favorite";
     }
 
     List<ClipRow> SelectedRows() => _filtered.Where(r => _selected.Contains(r.Path)).ToList();
@@ -581,6 +601,7 @@ public partial class GalleryPage : System.Windows.Controls.UserControl
     {
         if ((Keyboard.FocusedElement as FrameworkElement)?.DataContext is ClipRow { Path.Length: > 0 } focused) return focused;
         if (_selected.Count == 1 && SelectedRows() is [var only]) return only;
+        if (_wide) return _detail;
         return Hero.Visibility == Visibility.Visible ? Hero.DataContext as ClipRow : null;
     }
 
@@ -706,7 +727,7 @@ public partial class GalleryPage : System.Windows.Controls.UserControl
 
     public sealed class ClipRow : INotifyPropertyChanged
     {
-        static readonly Regex GeneratedName = new(@"^.+_(?<kind>Clip|Recording|Session|Aufnahme|Recovered|Wiederhergestellt)_(?:\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}|\d{8}_\d{6})(?:[-_]\d{3})?(?:_[0-9a-f]{12,32})?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        static readonly Regex GeneratedName = new(@"^.+_(?<kind>Clip|Recording|Session|Aufnahme|Recovered|Wiederhergestellt)_(?:\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}|\d{8}_\d{6})(?:[-_]\d{3})?(?:_[0-9a-f]{12,32})?(?<trim>_trim(?: \(\d+\))?)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         internal bool Visible;
         internal bool Loading;
         internal CancellationTokenSource? Pending;
@@ -747,7 +768,7 @@ public partial class GalleryPage : System.Windows.Controls.UserControl
                 "recovered" or "wiederhergestellt" => "Recovered recording",
                 _ => "Recording"
             };
-            DisplayName = generated.Success ? $"{kind} · {file.LastWriteTime:HH:mm}" : stem;
+            DisplayName = generated.Success ? $"{(generated.Groups["trim"].Success ? "Trimmed" : kind)} · {file.LastWriteTime:HH:mm}" : stem;
             SizeText = file.Length < 1024 * 1024
                 ? $"{file.Length / 1024.0:0} KB"
                 : $"{file.Length / 1024.0 / 1024.0:0.0} MB";
@@ -778,6 +799,14 @@ public partial class GalleryPage : System.Windows.Controls.UserControl
         {
             get => _selected;
             set { if (_selected == value) return; _selected = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected))); }
+        }
+
+        // Shown in the detail panel of the wide layout.
+        bool _current;
+        public bool IsCurrent
+        {
+            get => _current;
+            set { if (_current == value) return; _current = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsCurrent))); }
         }
 
         bool _favorite;

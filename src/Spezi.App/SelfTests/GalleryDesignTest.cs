@@ -72,7 +72,7 @@ static partial class SelfTest
             PumpUntil(() => menuButton.ContextMenu!.IsOpen, TimeSpan.FromSeconds(1));
             var menu = menuButton.ContextMenu!;
             Check(menu.IsOpen && ReferenceEquals(menu.DataContext, gallery.FilteredRows[0]) && menu.Items.OfType<MenuItem>().All(item => ReferenceEquals(item.DataContext, gallery.FilteredRows[0])), "menu actions retain the correct clip after the popup opens");
-            Check(menu.Items.OfType<MenuItem>().Select(item => item.Header.ToString()).SequenceEqual(new[] { "Open in default player", "Rename", "Open folder", "Delete" }), "existing player and file actions remain available");
+            Check(menu.Items.OfType<MenuItem>().Select(item => item.Header.ToString()).SequenceEqual(new[] { "Open in default player", "Trim", "Rename", "Open folder", "Delete" }), "existing player and file actions remain available");
             menu.IsOpen = false;
             search.Text = "overwatch";
             PumpUntil(() => gallery.FilteredRows.Count == 3 && label.Text == "3 matches", TimeSpan.FromSeconds(5));

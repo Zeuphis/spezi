@@ -53,7 +53,9 @@ internal sealed class ReplayBuffer
     {
         lock (_gate)
         {
-            return (_video.ToArray(), _audio.ToArray(), BufferedUnlocked());
+            // Sound never runs on past the picture: a player would show the last image for the rest of it.
+            var end = _video.Count == 0 ? long.MinValue : _video.Last!.Value.Timestamp + TimeSpan.TicksPerSecond / 2;
+            return (_video.ToArray(), _audio.Where(p => p.Timestamp <= end).ToArray(), BufferedUnlocked());
         }
     }
 
@@ -77,15 +79,17 @@ internal sealed class ReplayBuffer
 
     void Trim()
     {
-        if (_video.Count == 0)
+        // The newest packet of either kind sets the time. If the picture stops, old video has to age out
+        // and sound must not pile up behind it.
+        var newest = Math.Max(_video.Last?.Value.Timestamp ?? long.MinValue, _audio.Last?.Value.Timestamp ?? long.MinValue);
+        if (newest == long.MinValue)
             return;
-        var newest = _video.Last!.Value.Timestamp;
         var cutoff = newest - _window.Ticks;
         while (_video.Count > 0 && _video.First!.Value.Timestamp < cutoff)
             Drop(_video);
         while (_video.Count > 0 && !_video.First!.Value.IsKeyframe)
             Drop(_video);
-        var start = _video.Count == 0 ? long.MaxValue : _video.First!.Value.Timestamp;
+        var start = _video.Count == 0 ? cutoff : _video.First!.Value.Timestamp;
         while (_audio.Count > 0 && _audio.First!.Value.Timestamp < start)
             Drop(_audio);
 
@@ -132,13 +136,24 @@ internal sealed class SegmentedSession : IDisposable
     public string DirectoryPath => _directory;
     public string? GameTitle { get; private set; }
 
-    public SegmentedSession(string directory, string? gameTitle = null, int audioTracks = 1)
+    const string TrackNamesFile = "audio-tracks.txt";
+
+    // Kept next to the segments, so a recovered recording gets its track names as well.
+    public static string[]? ReadTrackNames(string directory)
+    {
+        var path = Path.Combine(directory, TrackNamesFile);
+        try { return File.Exists(path) ? File.ReadAllLines(path) : null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    public SegmentedSession(string directory, string? gameTitle = null, int audioTracks = 1, IReadOnlyList<string>? trackNames = null)
     {
         _directory = directory;
         _newestAudio = Enumerable.Repeat(long.MinValue, audioTracks).ToArray();
         _audioStreams = Enumerable.Repeat(-1, audioTracks).ToArray();
         _lastAudio = Enumerable.Repeat(-1L, audioTracks).ToArray();
         System.IO.Directory.CreateDirectory(directory);
+        if (trackNames is { Count: > 1 }) File.WriteAllLines(Path.Combine(directory, TrackNamesFile), trackNames);
         SetGameTitle(gameTitle);
     }
 
@@ -203,7 +218,10 @@ internal sealed class SegmentedSession : IDisposable
     {
         if (_finished || _videoType == null)
             return;
-        if (!packet.IsAudio && packet.IsKeyframe && _open && packet.Timestamp - _segmentStart >= 8_000_000_0)
+        // Parts are joined end to end by their video. After an interruption the picture therefore continues in
+        // the same part, where the gap keeps its length and sound stays in sync.
+        var gap = _open && !packet.IsAudio && packet.Timestamp - _segmentStart - Math.Max(0, _lastVideo) > TimeSpan.TicksPerSecond;
+        if (!packet.IsAudio && packet.IsKeyframe && _open && !gap && packet.Timestamp - _segmentStart >= 8_000_000_0)
             ClosePart();
         if (!_open)
         {
@@ -309,10 +327,10 @@ internal sealed class SegmentedSession : IDisposable
     // One video track plus every audio track of AudioTrackLayout, with room to spare.
     internal const int MaxStreams = 8;
 
-    public static void Remux(IReadOnlyList<string> parts, string destination)
+    public static void Remux(IReadOnlyList<string> parts, string destination, IReadOnlyList<string>? names = null)
     {
         Join(parts, destination);
-        Mp4AudioTracks.PublishMix(destination);
+        Mp4AudioTracks.PublishMix(destination, names is { Count: > 1 } ? names : null);
     }
 
     static void Join(IReadOnlyList<string> parts, string destination)
@@ -536,6 +554,18 @@ internal sealed class SegmentedSession : IDisposable
     }
 }
 
+public sealed record ClipInfo(int Width, int Height, double FrameRate, int AudioTracks, bool SeparateTracks = false)
+{
+    // With separate tracks Spezi stores the full mix first and again last (see Mp4AudioTracks).
+    public string AudioText => AudioTracks switch
+    {
+        0 => "No audio",
+        1 => "1 track",
+        _ when SeparateTracks => $"{AudioTracks - 2} separate tracks",
+        _ => $"{AudioTracks} tracks"
+    };
+}
+
 public static class MediaInspector
 {
     public static TimeSpan GetDuration(string path)
@@ -630,6 +660,24 @@ public static class MediaInspector
         {
             reader?.Dispose();
         }
+    }
+
+    // Picture size, frame rate and number of audio tracks; zeros when the file cannot be read.
+    public static ClipInfo Describe(string path)
+    {
+        MfBootstrap.Ensure();
+        IMFSourceReader? reader = null;
+        try
+        {
+            reader = MediaFactory.MFCreateSourceReaderFromURL(path, null!);
+            var audio = Mp4AudioTracks.ReaderIndexes(reader).Count;
+            using var video = reader.GetNativeMediaType((int)SourceReaderIndex.FirstVideoStream, 0);
+            MediaFactory.MFGetAttributeSize(video, MediaTypeAttributeKeys.FrameSize, out var width, out var height);
+            MediaFactory.MFGetAttributeRatio(video, MediaTypeAttributeKeys.FrameRate, out var numerator, out var denominator);
+            return new ClipInfo((int)width, (int)height, denominator > 0 ? numerator / (double)denominator : 0, audio, audio >= 4 && Mp4AudioTracks.Inspect(path).MixTwice);
+        }
+        catch (SharpGen.Runtime.SharpGenException) { return new ClipInfo(0, 0, 0, 0); }
+        finally { reader?.Dispose(); }
     }
 
     public static (bool HasVideo, bool HasAudio, TimeSpan Duration) Probe(string path)
