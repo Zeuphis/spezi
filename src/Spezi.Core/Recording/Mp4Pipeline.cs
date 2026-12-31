@@ -218,7 +218,10 @@ internal sealed class SegmentedSession : IDisposable
     {
         if (_finished || _videoType == null)
             return;
-        if (!packet.IsAudio && packet.IsKeyframe && _open && packet.Timestamp - _segmentStart >= 8_000_000_0)
+        // Parts are joined end to end by their video. After an interruption the picture therefore continues in
+        // the same part, where the gap keeps its length and sound stays in sync.
+        var gap = _open && !packet.IsAudio && packet.Timestamp - _segmentStart - Math.Max(0, _lastVideo) > TimeSpan.TicksPerSecond;
+        if (!packet.IsAudio && packet.IsKeyframe && _open && !gap && packet.Timestamp - _segmentStart >= 8_000_000_0)
             ClosePart();
         if (!_open)
         {

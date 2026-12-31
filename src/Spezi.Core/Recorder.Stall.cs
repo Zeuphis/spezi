@@ -62,6 +62,8 @@ public sealed partial class Recorder
             Raise(NoticeKind.Information, "The picture had stopped and was restarted. Clips from this moment may show a short freeze.");
             return;
         }
+        // Every 3 seconds at first, later at the slower normal pace.
+        if (_failedRestarts < 10) _stall.Retry();
         AppLog.Error("The picture could not be restarted, trying again.", error);
         if (_failedRestarts++ == 0) Raise(NoticeKind.Error, "The picture stopped and could not be restarted yet. Spezi keeps trying. " + error.Message);
     }

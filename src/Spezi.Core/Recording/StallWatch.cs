@@ -9,6 +9,9 @@ internal sealed class StallWatch
     long _last = -1;
     int _quiet;
 
+    // The restart failed, which is normal right after a driver crash: try again soon.
+    public void Retry() => _quiet = QuietSeconds - 3;
+
     // Called once per second with the number of encoded pictures so far. True: restart the picture now.
     public bool Tick(bool recording, long pictures)
     {

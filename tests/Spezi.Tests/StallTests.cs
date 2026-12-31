@@ -53,3 +53,36 @@ public class StallTests
         for (var i = 0; i < 8; i++) Assert.False(watch.Tick(true, 0));
     }
 }
+
+public class SessionGapTests
+{
+    // A recording whose picture is missing for five seconds keeps its length, and sound stays where it was.
+    [Fact]
+    public void InterruptedPictureKeepsTheTimeline()
+    {
+        const long S = TimeSpan.TicksPerSecond;
+        var folder = Path.Combine(Path.GetTempPath(), "SpeziUnit", Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var media = MultiTrackFileTests.Encode(30, (_, time) => time is >= 20 and < 21 ? Math.Sin(2 * Math.PI * 880 * time) : 0);
+            using var session = new SegmentedSession(Path.Combine(folder, "session"));
+            session.SetTypes(media.VideoType, media.AudioType);
+            // The picture is gone between second 9 and the first keyframe after second 14.
+            var back = media.Video.First(p => p.IsKeyframe && p.Timestamp >= 14 * S).Timestamp;
+            foreach (var packet in media.Video.Where(p => p.Timestamp < 9 * S || p.Timestamp >= back).Concat(media.Audio.Where(p => p.Track == 0)).OrderBy(p => p.Timestamp)) session.Write(packet);
+            var parts = session.Finish();
+            Assert.True(parts.Count >= 2);
+            var result = Path.Combine(folder, "joined.mp4");
+            SegmentedSession.Remux(parts, result);
+            Assert.InRange(MediaInspector.GetDuration(result).TotalSeconds, 29.7, 30.3);
+            var times = new List<double>();
+            ClipExport.ReadFrames(result, TimeSpan.Zero, 0, default, (_, _, _, time) => { times.Add(time.TotalSeconds); return true; });
+            Assert.InRange(times.Zip(times.Skip(1), (a, b) => b - a).Max(), back / (double)S - 9.1, back / (double)S - 8.9);
+            using var pcm = new Spezi.Core.Trim.PcmTrack(result, 0);
+            var data = new short[29 * 48000 * 2];
+            pcm.Read(data);
+            Assert.InRange(Array.FindIndex(data, v => Math.Abs((int)v) > 1000) / 96000d, 19.9, 20.1);
+        }
+        finally { try { Directory.Delete(folder, true); } catch (IOException) { } }
+    }
+}

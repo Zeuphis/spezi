@@ -41,7 +41,7 @@ static partial class SelfTest
             Thread.Sleep(4000);
             recorder.TestRestartFails = false;
             // The first attempt fails, like right after a driver crash; the next one follows by itself.
-            Thread.Sleep(20000);
+            Thread.Sleep(14000);
             var after = recorder.GetSnapshot().ReplayBuffered;
             Check(after > frozen + TimeSpan.FromSeconds(6), $"the picture comes back by itself: {frozen.TotalSeconds:0.0} s, then {after.TotalSeconds:0.0} s");
             var clip = recorder.SaveClipAsync().Result!;
@@ -51,8 +51,9 @@ static partial class SelfTest
             {
                 var length = MediaInspector.GetDuration(path).TotalSeconds;
                 var info = MediaInspector.Describe(path);
-                Check(info.Width == 640 && length is > 24 and < 45, $"{Path.GetFileName(path).Split('_')[1]} is {length:0.0} s long");
+                Check(info.Width == 640 && length is > 24 and < 32, $"{Path.GetFileName(path).Split('_')[1]} is {length:0.0} s long");
                 var times = new List<double>();
+                Note($"INFO sound track {Spezi.Core.Trim.ClipTracks.Read(path).FileTracks}");
                 ClipExport.ReadFrames(path, TimeSpan.Zero, 0, default, (_, _, _, time) => { times.Add(time.TotalSeconds); return true; });
                 Check(times.Count > 200 && times[^1] > length - 1.5, $"pictures up to the end: {times.Count}, last at {times[^1]:0.0} s, longest freeze {times.Zip(times.Skip(1), (a, b) => b - a).Max():0.0} s");
             }
